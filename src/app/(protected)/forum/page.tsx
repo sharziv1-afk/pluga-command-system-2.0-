@@ -73,7 +73,7 @@ import {
 } from '@/lib/forum/draftProtection';
 import { useApp } from '@/lib/context/AppContext';
 import { ForumDeadlineBar } from '@/components/forum/ForumDeadlineBar';
-import { getPermissionLevelForRole, hasAdminAccess, hasCompanyWideUiAccess, normalizeRole } from '@/lib/permissions';
+import { getPermissionLevelForRole, hasAdminAccess, hasCommanderAccess, hasCompanyWideUiAccess, normalizeRole } from '@/lib/permissions';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { logSupabaseError } from '@/lib/supabase/error';
 import { toDbProfile } from '@/lib/dbProfile';
@@ -571,15 +571,12 @@ export default function ForumPage() {
   const dbProfile = useMemo(() => toDbProfile(currentUser), [currentUser]);
   const profilePermissionLevel = dbProfile?.permission_level ?? getPermissionLevelForRole(currentUser?.role ?? '');
   const canSeeAll = Boolean(currentUser && hasCompanyWideUiAccess(dbProfile?.role ?? currentUser.role, profilePermissionLevel));
-  // `canSeeAll` also grants מש"ד (permission_level 85) company-wide READ
-  // access, which is correct — but the DB's "commander update all" RLS
-  // policy on forum_daily_reports (migration 010) is gated by is_commander:
-  // מ"פ, סמ"פ, or permission_level >= 90. מש"ד satisfies neither. Bulk-
-  // closing the whole forum needs that DB-level authority, not just
-  // company-wide visibility, or the write silently narrows to "owner update
-  // own" under RLS and closes only the caller's own report. Mirrors
-  // is_commander exactly rather than reusing canSeeAll for this one action.
-  const canPublishForum = Boolean(currentUser) && (hasAdminAccess(dbProfile?.role ?? currentUser?.role) || profilePermissionLevel >= 90);
+  // Bulk-closing the whole forum needs the DB's "commander update all" RLS
+  // policy on forum_daily_reports, gated by is_commander (מ"פ, סמ"פ, מש"ד
+  // since migration 051, or permission_level >= 90). Without it the write
+  // silently narrows to "owner update own" and closes only the caller's own
+  // report, so this mirrors is_commander exactly rather than reusing canSeeAll.
+  const canPublishForum = Boolean(currentUser) && hasCommanderAccess(dbProfile?.role ?? currentUser?.role, profilePermissionLevel);
   const staffRole = useMemo(() => inferStaffRole(dbProfile?.role ?? currentUser?.role ?? ''), [currentUser?.role, dbProfile?.role]);
   const ownerLabels = useMemo(() => new Map(ownerOptions.map(owner => [
     owner.id,
@@ -2720,13 +2717,11 @@ export default function ForumPage() {
 
     const closed = (closedRows ?? []) as DailyReportRow[];
 
-    // Checking only "did anything close" is not enough: `is_commander`
-    // (migration 010's "commander update all" policy) recognizes מ"פ/סמ"פ or
-    // permission_level >= 90, but the UI grants this button to מש"ד too
-    // (permission_level 85, via hasCompanyWideUiAccess). A מש"ד's bulk update
-    // is silently narrowed by RLS to the "owner update own" policy, so it
+    // Checking only "did anything close" is not enough: if the caller's role
+    // and the database's is_commander ever disagree, the bulk update is
+    // silently narrowed by RLS to the "owner update own" policy, so it
     // closes only their own report — `closed.length` is a real, positive
-    // number, and the old `=== 0` check saw a success. Comparing against how
+    // number, and an `=== 0` check would see a success. Comparing against how
     // many were actually open beforehand is what tells full from partial
     // apart; the two are otherwise indistinguishable from the response alone.
     const openBefore = dailyReports.filter(report => report.status !== 'closed').length;

@@ -42,6 +42,19 @@ export function hasAdminAccess(role: string | null | undefined): boolean {
   return normalizedRole === 'מ"פ' || normalizedRole === 'סמ"פ';
 }
 
+/**
+ * Mirrors the database's is_commander() since migration 051: מ"פ, סמ"פ,
+ * מש"ד, or a stored permission_level >= 90. For company-wide actions the
+ * database enforces through is_commander (closing the whole forum, editing
+ * anyone's task or request). User management stays hasAdminAccess.
+ */
+export function hasCommanderAccess(
+  role: string | null | undefined,
+  storedPermissionLevel = 0,
+): boolean {
+  return hasAdminAccess(role) || normalizeRole(role) === 'מש"ד' || storedPermissionLevel >= 90;
+}
+
 /** Stricter than hasAdminAccess — מ"פ only, not סמ"פ. For tools that are the
  * commander's personal instrument (e.g. the מ"מ/סמ"פ mentoring log), where
  * even the deputy shouldn't see notes written about him or his peers. */

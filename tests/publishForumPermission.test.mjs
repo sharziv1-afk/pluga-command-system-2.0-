@@ -60,9 +60,9 @@ test('a partial bulk-close is reported as partial, not as a completed publish', 
 
 test('migration 051: מש"ד joins is_commander; users writes, the users guard and the audit log move to is_user_admin; mentoring untouched', () => {
   const sql = readFileSync('supabase/migrations/051_masd_company_command_access.sql', 'utf8');
-  const commander = sql.slice(sql.indexOf('create or replace function public.is_commander'), sql.indexOf('-- 3.'));
+  const commander = sql.slice(sql.indexOf('create or replace function public.is_commander'), sql.indexOf('-- 3. User management'));
   assert.ok(commander.includes(String.raw`U&'\05DE\05E9"\05D3'`), 'is_commander passes מש"ד');
-  const admin = sql.slice(sql.indexOf('create or replace function public.is_user_admin'), sql.indexOf('-- 2.'));
+  const admin = sql.slice(sql.indexOf('create or replace function public.is_user_admin'), sql.indexOf('-- 2. is_commander():'));
   assert.ok(!admin.includes(String.raw`\05E9`), 'is_user_admin does not pass מש"ד');
   for (const policy of ['"users: commander insert"', '"users: commander update all"', '"audit_logs: commander select all"']) {
     const at = sql.indexOf(`create policy ${policy}`);

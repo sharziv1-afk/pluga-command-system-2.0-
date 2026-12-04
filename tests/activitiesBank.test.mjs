@@ -32,7 +32,8 @@ test('anyone reads and adds as themselves; only the adder or a commander edits o
   assert.match(sql, /new\.created_by_name := \(select u\.name from public\.users u where u\.id = new\.created_by\);/, 'the adder\'s name is stamped, not taken from the client');
   assert.match(sql, /new\.created_by_name := old\.created_by_name;/);
   assert.match(bank, /\.insert\(\{ \.\.\.fields, created_by: currentUser\.id \}\)/);
-  assert.doesNotMatch(bank, /created_by_name:/, 'the page never sends the name itself');
+  const fields = bank.slice(bank.indexOf('const fields = {'), bank.indexOf('setIsSaving(true);'));
+  assert.doesNotMatch(fields, /created_by/, 'the page never sends the name, or the adder, through the edited fields');
 });
 
 test('the page checks that an edit or a delete really happened', () => {

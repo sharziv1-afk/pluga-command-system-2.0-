@@ -96,8 +96,6 @@ test('the action bar sits above every page and the bell opens the item', () => {
   assert.match(bell, /const href = notificationHref\(item\.url, item\.id\);/);
   for (const [file, attr] of [
     ['src/app/(protected)/tasks/page.tsx', 'data-item-id={task.id}'],
-    ['src/app/(protected)/requests/page.tsx', 'data-item-id={request.id}'],
-    ['src/components/gaps/GapsPanel.tsx', 'data-item-id={gap.id}'],
     ['src/components/mentoring/MentoringPanel.tsx', 'data-item-id={entry.id}'],
     ['src/app/(protected)/admin/page.tsx', 'data-item-id={req.id}'],
   ]) {

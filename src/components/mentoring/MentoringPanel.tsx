@@ -62,6 +62,8 @@ export function MentoringPanel() {
   const [focus, setFocus] = useState('');
   const [agreedAction, setAgreedAction] = useState('');
   const [nextCheckAt, setNextCheckAt] = useState('');
+  // null = a new entry; otherwise the entry the form is correcting.
+  const [editingEntry, setEditingEntry] = useState<MentoringEntry | null>(null);
 
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
 
@@ -147,11 +149,25 @@ export function MentoringPanel() {
     setFocus('');
     setAgreedAction('');
     setNextCheckAt('');
+    setEditingEntry(null);
   };
 
   const openFormFor = (menteeId: string) => {
     setSelectedMenteeId(menteeId);
     resetForm();
+    setIsFormOpen(true);
+  };
+
+  // מ״פ, 30.11.2026: a saved conversation can be corrected or added to.
+  const openEditEntry = (entry: MentoringEntry) => {
+    setSelectedMenteeId(entry.mentee_user_id);
+    setOccurredOn(entry.occurred_on);
+    setObservation(entry.observation ?? '');
+    setFocus(entry.focus);
+    setAgreedAction(entry.agreed_action);
+    setNextCheckAt(entry.next_check_at ?? '');
+    setEditingEntry(entry);
+    setSuccess(null);
     setIsFormOpen(true);
   };
 
@@ -179,6 +195,50 @@ export function MentoringPanel() {
     setSuccess(null);
 
     try {
+      if (editingEntry) {
+        const changes = {
+          occurred_on: occurredOn || editingEntry.occurred_on,
+          observation: observation.trim() || null,
+          focus: focus.trim(),
+          agreed_action: agreedAction.trim(),
+          next_check_at: nextCheckAt || null,
+        };
+        // .select('id'): an update RLS refuses returns no error, only no rows.
+        const { data: updatedRows, error: updateError } = await supabase
+          .from('mentoring_entries')
+          .update(changes)
+          .eq('id', editingEntry.id)
+          .select('id');
+        if (updateError || !didRowsUpdate(updatedRows)) {
+          logSupabaseError('Mentoring entry update failed', updateError);
+          setError('לא הצלחנו לשמור את השינויים בשיחת החניכה. נסה שוב בעוד רגע.');
+          return;
+        }
+
+        void createAuditLog(supabase, {
+          userId: currentUser.id,
+          userName: currentUser.full_name,
+          userRole: currentUser.role,
+          actionType: 'mentoring_entry_updated',
+          entityType: 'mentoring_entry',
+          entityId: editingEntry.id,
+          previousValue: {
+            occurred_on: editingEntry.occurred_on,
+            observation: editingEntry.observation,
+            focus: editingEntry.focus,
+            agreed_action: editingEntry.agreed_action,
+            next_check_at: editingEntry.next_check_at,
+          },
+          newValue: changes,
+        });
+
+        setIsFormOpen(false);
+        resetForm();
+        setSuccess('שיחת החניכה עודכנה.');
+        await loadData();
+        return;
+      }
+
       const { data: created, error: insertError } = await supabase
         .from('mentoring_entries')
         .insert({
@@ -412,13 +472,18 @@ export function MentoringPanel() {
                   {entry.observation && <p className="mb-1"><strong className="font-semibold">תצפית:</strong> {entry.observation}</p>}
                   <p className="mb-1"><strong className="font-semibold">מוקד:</strong> {entry.focus}</p>
                   <p><strong className="font-semibold">פעולה מוסכמת:</strong> {entry.agreed_action}</p>
-                  {entry.task_id ? (
-                    <p className="mt-2 text-xs font-bold text-[var(--color-success)]">נפתחה משימה למעקב</p>
-                  ) : (
-                    <button type="button" onClick={() => void convertToTask(entry)} disabled={isWritePending} className="mt-2 text-xs font-semibold text-[var(--color-action-on-surface)] hover:underline">
-                      הפוך למשימה
+                  <div className="mt-2 flex flex-wrap items-center gap-4">
+                    {entry.task_id ? (
+                      <p className="text-xs font-bold text-[var(--color-success)]">נפתחה משימה למעקב</p>
+                    ) : (
+                      <button type="button" onClick={() => void convertToTask(entry)} disabled={isWritePending} className="text-xs font-semibold text-[var(--color-action-on-surface)] hover:underline">
+                        הפוך למשימה
+                      </button>
+                    )}
+                    <button type="button" onClick={() => openEditEntry(entry)} disabled={isWritePending} className="text-xs font-semibold text-[var(--color-action-on-surface)] hover:underline">
+                      ערוך
                     </button>
-                  )}
+                  </div>
                 </div>
               ))
             )}
@@ -428,14 +493,16 @@ export function MentoringPanel() {
 
       <CommandOverlay
         open={isFormOpen}
-        onClose={() => setIsFormOpen(false)}
-        title={selectedMentee ? `רישום שיחת חניכה — ${selectedMentee.name}` : 'רישום שיחת חניכה'}
-        description="לפי המודל שאושר: תצפית מבוססת נתונים, מוקד לחניכה, ופעולה מוסכמת עם מועד בדיקה."
+        onClose={() => { setIsFormOpen(false); resetForm(); }}
+        title={`${editingEntry ? 'עריכת שיחת חניכה' : 'רישום שיחת חניכה'}${selectedMentee ? ` — ${selectedMentee.name}` : ''}`}
+        description={editingEntry
+          ? 'תקן או הוסף מידע לשיחה שנרשמה. משימה שכבר נפתחה ממנה לא משתנה.'
+          : 'לפי המודל שאושר: תצפית מבוססת נתונים, מוקד לחניכה, ופעולה מוסכמת עם מועד בדיקה.'}
         variant="sheet"
         footer={
           <>
-            <CommandButton variant="ghost" onClick={() => setIsFormOpen(false)} disabled={isSubmitting}>ביטול</CommandButton>
-            <CommandButton type="submit" form="mentoring-create-form" variant="primary" loading={isSubmitting}>שמירת שיחה</CommandButton>
+            <CommandButton variant="ghost" onClick={() => { setIsFormOpen(false); resetForm(); }} disabled={isSubmitting}>ביטול</CommandButton>
+            <CommandButton type="submit" form="mentoring-create-form" variant="primary" loading={isSubmitting}>{editingEntry ? 'שמירת שינויים' : 'שמירת שיחה'}</CommandButton>
           </>
         }
       >

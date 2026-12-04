@@ -58,7 +58,7 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { aggregateCompanyStructured, assignPlatoonReports } from '@/lib/forum/companyReport';
 import type { CompanyReportInput, CompanyReportPlatoon } from '@/lib/forum/companyReport';
 import { advanceReportStatus } from '@/lib/forum/reportStatus';
-import { forumPdfFileName, type ForumPdfModel, type ForumPdfSection } from '@/lib/forum/pdfExport';
+import { forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
 import {
@@ -73,7 +73,7 @@ import {
 } from '@/lib/forum/draftProtection';
 import { useApp } from '@/lib/context/AppContext';
 import { ForumDeadlineBar } from '@/components/forum/ForumDeadlineBar';
-import { getPermissionLevelForRole, hasAdminAccess, hasCompanyWideUiAccess, normalizeRole } from '@/lib/permissions';
+import { getPermissionLevelForRole, hasAdminAccess, hasCommanderAccess, hasCompanyWideUiAccess, normalizeRole } from '@/lib/permissions';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { logSupabaseError } from '@/lib/supabase/error';
 import { toDbProfile } from '@/lib/dbProfile';
@@ -541,7 +541,6 @@ export default function ForumPage() {
   const dailySaveInFlight = useRef(false);
   const [isDailyLoading, setIsDailyLoading] = useState(false);
   const [isDailySaving, setIsDailySaving] = useState(false);
-  const [reportPendingReset, setReportPendingReset] = useState<DailyReportRow | null>(null);
   const [reportPendingDelete, setReportPendingDelete] = useState<DailyReportRow | null>(null);
   const [dailyError, setDailyError] = useState<string | null>(null);
   const [dailySuccess, setDailySuccess] = useState<string | null>(null);
@@ -572,15 +571,12 @@ export default function ForumPage() {
   const dbProfile = useMemo(() => toDbProfile(currentUser), [currentUser]);
   const profilePermissionLevel = dbProfile?.permission_level ?? getPermissionLevelForRole(currentUser?.role ?? '');
   const canSeeAll = Boolean(currentUser && hasCompanyWideUiAccess(dbProfile?.role ?? currentUser.role, profilePermissionLevel));
-  // `canSeeAll` also grants מש"ד (permission_level 85) company-wide READ
-  // access, which is correct — but the DB's "commander update all" RLS
-  // policy on forum_daily_reports (migration 010) is gated by is_commander:
-  // מ"פ, סמ"פ, or permission_level >= 90. מש"ד satisfies neither. Bulk-
-  // closing the whole forum needs that DB-level authority, not just
-  // company-wide visibility, or the write silently narrows to "owner update
-  // own" under RLS and closes only the caller's own report. Mirrors
-  // is_commander exactly rather than reusing canSeeAll for this one action.
-  const canPublishForum = Boolean(currentUser) && (hasAdminAccess(dbProfile?.role ?? currentUser?.role) || profilePermissionLevel >= 90);
+  // Bulk-closing the whole forum needs the DB's "commander update all" RLS
+  // policy on forum_daily_reports, gated by is_commander (מ"פ, סמ"פ, מש"ד
+  // since migration 051, or permission_level >= 90). Without it the write
+  // silently narrows to "owner update own" and closes only the caller's own
+  // report, so this mirrors is_commander exactly rather than reusing canSeeAll.
+  const canPublishForum = Boolean(currentUser) && hasCommanderAccess(dbProfile?.role ?? currentUser?.role, profilePermissionLevel);
   const staffRole = useMemo(() => inferStaffRole(dbProfile?.role ?? currentUser?.role ?? ''), [currentUser?.role, dbProfile?.role]);
   const ownerLabels = useMemo(() => new Map(ownerOptions.map(owner => [
     owner.id,
@@ -966,8 +962,6 @@ export default function ForumPage() {
       && (canSeeAll || report.created_by === dbProfile.id || report.owner_user_id === dbProfile.id),
   );
   const canDeleteSelectedReport = canMutateReport(selectedReport);
-  // A closed report must be deliberately reopened before its content is reset.
-  const canResetSelectedReport = canDeleteSelectedReport && selectedReport?.status !== 'closed';
   const canUseDraftFormForSelectedNode = Boolean(
     !selectedReport
       && selectedNode
@@ -1154,10 +1148,11 @@ export default function ForumPage() {
     return lines.join('\n');
   }, [dailyReports, dbProfile, ownerOptions, selectedDate, whatsappMode]);
 
-  // The whole company forum as a PDF to write on in Notability: each platoon
-  // on its own page, every section of the detailed WhatsApp output, ruled
-  // space after each (company commander, 13.11.2026). Same sources as
-  // generateWhatsappText, so the two never disagree.
+  // The whole company forum as a PDF to write on in Notability, in the
+  // company's own landscape template (מ״פ, 28.11.2026; layout in
+  // lib/forum/pdfExport.ts): a cell gets the report's text only when there
+  // is text, otherwise it stays empty for the pen. Same report sources as
+  // generateWhatsappText.
   const buildForumPdfModel = useCallback((): ForumPdfModel => {
     const platoons: CompanyReportPlatoon[] = platoonNodes.map((platoon, index) => ({
       number: index + 1,
@@ -1166,84 +1161,94 @@ export default function ForumPage() {
     }));
     const { byNumber: platoonByNumber, unidentified } = assignPlatoonReports(dailyReports, platoons);
 
-    const count = (raw: unknown): number | null => {
-      const text = typeof raw === 'string' ? raw.trim() : typeof raw === 'number' ? String(raw) : '';
-      if (!text) return null;
-      const parsed = Number(text.replace(/[^\d.-]/g, ''));
-      return Number.isFinite(parsed) ? parsed : null;
-    };
-    let present: number | null = null;
-    let total: number | null = null;
-    let submitted = 0;
-    platoons.forEach(platoon => {
-      const report = platoonByNumber.get(platoon.number);
-      if (!report) return;
-      if (report.status === 'submitted' || report.status === 'closed') submitted += 1;
-      const p = count(report.content.present_count);
-      const t = count(report.content.total_count);
-      if (p !== null) present = (present ?? 0) + p;
-      if (t !== null) total = (total ?? 0) + t;
-    });
+    // The template's columns (מ״פ, 28.11.2026), in its order.
+    const columnFields: Array<[keyof SquadContent, string]> = [
+      ['personnel', 'כוח אדם'],
+      ['readiness', 'כוננות'],
+      ['welfare', 'ת״ש'],
+      ['medical', 'רפואה'],
+      ['safety', 'בטיחות'],
+      ['discipline', 'משמעת'],
+      ['personal_requests', 'בקשות אישיות'],
+      ['plan_vs_actual', 'תכנון מול ביצוע'],
+      ['daily_lessons', 'לקח יומי'],
+    ];
+    // Forum fields the template has no column for: a last page, only if written.
+    const extraFields: Array<[keyof SquadContent, string]> = [
+      ['logistics', 'לוגיסטיקה'],
+      ['next_actions', 'פעולות להמשך'],
+      ['network_and_knowledge', 'רשת / ריאלי / פרגון / שימור ידע'],
+      ['personal_note', 'התייחסות אישית'],
+    ];
+    const textOf = (raw: unknown) => (typeof raw === 'string' ? raw.trim() : '');
+    const extras: ForumPdfBox[] = [];
 
-    const platoonSections = (raw: Record<string, unknown> | null): ForumPdfSection[] => {
+    const platoonRow = (label: string, raw: Record<string, unknown> | null): ForumPdfRow => {
       const content = { ...emptyReportDraft(), ...(raw ?? {}) };
-      const manpower = content.present_count || content.total_count
-        ? `${content.present_count || '—'}/${content.total_count || '—'}`
-        : '';
-      return [
-        { title: 'מצבה', body: manpower },
-        { title: 'כוח אדם', body: content.personnel },
-        { title: 'ת״ש', body: content.welfare },
-        { title: 'רפואה', body: content.medical },
-        { title: 'לוגיסטיקה', body: content.logistics },
-        { title: 'כוננות', body: content.readiness },
-        { title: 'תכנון מול ביצוע', body: content.plan_vs_actual },
-        { title: 'לקח יומי', body: content.daily_lessons },
-        { title: 'פעולות להמשך', body: content.next_actions },
-      ];
+      const manpower = textOf(content.present_count) || textOf(content.total_count)
+        ? `${textOf(content.present_count) || '—'}/${textOf(content.total_count) || '—'}`
+        : undefined;
+      extraFields.forEach(([key, title]) => {
+        const body = textOf(content[key]);
+        if (body) extras.push({ title: `${label} · ${title}`, body });
+      });
+      return { label, sublabel: manpower, cells: columnFields.map(([key]) => textOf(content[key])) };
     };
 
-    const pages: ForumPdfModel['pages'] = platoons.map(platoon => {
-      const report = platoonByNumber.get(platoon.number);
-      return {
-        heading: `${platoon.label} · ${report ? statusLabel(report.status) : 'טרם הוגש'}`,
-        sections: platoonSections(report ? report.content : null),
-      };
-    });
-    unidentified.forEach(report => {
-      pages.push({ heading: `מחלקה לא מזוהה · ${statusLabel(report.status)}`, sections: platoonSections(report.content) });
-    });
+    const platoonRows = platoons.map(platoon => platoonRow(platoon.label, platoonByNumber.get(platoon.number)?.content ?? null));
+    unidentified.forEach(report => platoonRows.push(platoonRow('לא מזוהה', report.content)));
 
-    pages.push({
-      heading: 'מפל״ג',
-      sections: staffNodes.map(staffNode => {
+    // מפל״ג: each staff officer's notes in their box; the table row takes a
+    // column's text from whichever staff report wrote in it.
+    const staffReports = staffNodes.map(staffNode => ({
+      staffNode,
+      content: (() => {
         const report = dailyReports.find(item => item.report_level === 'staff' && item.staff_role === staffNode.id);
-        const content = report ? { ...emptyReportDraft(), ...report.content } : null;
-        return { title: staffNode.label, body: content ? content.notes || 'הוגש' : 'טרם הוגש' };
-      }),
-    });
+        return report ? { ...emptyReportDraft(), ...report.content } : null;
+      })(),
+    }));
+    const staffCell = (key: keyof SquadContent) => {
+      const written = staffReports.filter(({ content }) => content && textOf(content[key]));
+      if (written.length === 1) return textOf(written[0].content![key]);
+      return written.map(({ staffNode, content }) => `${staffNode.label}: ${textOf(content![key])}`).join('\n');
+    };
+    const staffBoxTitles: Array<[StaffRole, string]> = [
+      ['medic', 'חופ״ל'],
+      ['logistics_nco', 'רס״פ'],
+      ['assistant_commander', 'משה״ד'],
+      ['deputy_commander', 'סמ״פ'],
+    ];
 
     const company = dailyReports.find(report => report.report_level === 'company');
     const companyContent = company ? { ...emptyReportDraft(), ...company.content } : null;
-    pages.push({
-      heading: 'דגשי מ״פ / סיכום פלוגתי',
-      sections: [
-        { title: 'סיכום פלוגתי', body: companyContent?.company_summary || companyContent?.commander_closing || '' },
-        { title: 'לו״ז פלוגתי למחר', body: companyContent?.tomorrow_schedule || '' },
-        { title: 'לו״ז מקביל', body: companyContent?.parallel_schedule || '' },
-      ],
+    ([
+      ['commander_opening', 'פתיחת מ״פ'],
+      ['tomorrow_schedule', 'לו״ז פלוגתי למחר'],
+      ['parallel_schedule', 'לו״ז מקביל'],
+    ] as const).forEach(([key, title]) => {
+      const body = textOf(companyContent?.[key]);
+      if (body) extras.push({ title, body });
     });
 
+    const [year, month, day] = selectedDate.split('-');
     return {
-      title: `פורום מוביל פלוגתי — ${formatSelectedDate(selectedDate)}`,
-      subtitle: [
-        dbProfile ? `${dbProfile.name} · ${dbProfile.role}` : null,
-        `מצבה פלוגתית: ${present ?? '—'}/${total ?? '—'}`,
-        `דוחות מחלקה שהוגשו: ${submitted}/${platoons.length}`,
-      ].filter(Boolean).join('   ·   '),
-      pages,
+      title: `פורום מוביל — ${formatSelectedDate(selectedDate)}`,
+      date: day && month && year ? `${day}.${month}.${year}` : selectedDate,
+      columns: columnFields.map(([, title]) => title),
+      staffRow: { label: 'מפל״ג', cells: columnFields.map(([key]) => staffCell(key)) },
+      staffBoxes: staffBoxTitles.map(([role, title]) => ({
+        title,
+        body: textOf(staffReports.find(({ staffNode }) => staffNode.id === role)?.content?.notes),
+      })),
+      commanderBoxes: [
+        { title: 'משמעויות עולות', body: textOf(companyContent?.company_summary) },
+        { title: 'דגשים שלי', body: textOf(companyContent?.commander_closing) },
+      ],
+      platoonRows,
+      extras,
+      emblem: true,
     };
-  }, [dailyReports, dbProfile, ownerOptions, selectedDate]);
+  }, [dailyReports, ownerOptions, selectedDate]);
 
   const finishPdfHandoff = (result: 'shared' | 'downloaded' | 'cancelled' | 'needs_tap', blob: Blob, fileName: string) => {
     if (result === 'needs_tap') {
@@ -2403,86 +2408,6 @@ export default function ForumPage() {
     await loadDailyReports(selectedDate);
   };
 
-  const resetSelectedReport = async () => {
-    if (!selectedReport || !dbProfile || !canResetSelectedReport) return;
-    setReportPendingReset(selectedReport);
-  };
-
-  const confirmResetSelectedReport = async () => {
-    // Act on the report captured when the dialog opened, not on whatever is
-    // selected now — a background loadDailyReports can swap it underneath —
-    // and re-check permission on that same snapshot.
-    const target = reportPendingReset;
-    if (!target || !dbProfile || !canMutateReport(target)) { setReportPendingReset(null); return; }
-    setReportPendingReset(null);
-
-    setIsDailySaving(true);
-    setDailyError(null);
-    setDailySuccess(null);
-
-    const previousSnapshot = {
-      id: target.id,
-      report_level: target.report_level,
-      owner_user_id: target.owner_user_id,
-      created_by: target.created_by,
-      status: target.status,
-      report_date: target.report_date,
-      staff_role: target.staff_role,
-      content: target.content,
-      summary_text: target.summary_text,
-      whatsapp_text: target.whatsapp_text,
-      metadata: target.metadata,
-    };
-    const resetMetadata = {
-      ...(target.metadata ?? {}),
-      reset_at: new Date().toISOString(),
-      reset_by: dbProfile.id,
-      reset_by_name: dbProfile.name,
-      previous_status: target.status,
-      reset_reason: 'איפוס ידני דרך פורום מוביל',
-    };
-    const updatePayload = {
-      status: 'draft' as ReportStatus,
-      content: emptyReportDraft(),
-      summary_text: null,
-      whatsapp_text: null,
-      metadata: resetMetadata,
-    };
-
-    const { data: resetRows, error: resetError } = await supabase
-      .from('forum_daily_reports')
-      .update(updatePayload)
-      .eq('id', target.id)
-      .select('id');
-
-    if (resetError || !didRowsUpdate(resetRows)) {
-      if (resetError) logSupabaseError('Forum daily report reset failed', resetError);
-      setDailyError('לא ניתן לאפס את הדיווח כרגע. בדוק הרשאות או נסה שוב.');
-      setIsDailySaving(false);
-      return;
-    }
-
-    void createAuditLog(supabase, {
-      userId: dbProfile.id,
-      userName: dbProfile.name,
-      userRole: dbProfile.role,
-      actionType: 'forum_daily_report_reset',
-      entityType: 'forum_daily_report',
-      entityId: target.id,
-      previousValue: previousSnapshot,
-      newValue: {
-        status: 'draft',
-        reset_by: dbProfile.id,
-        previous_status: target.status,
-      },
-    });
-
-    replaceWithCleanDailyDraft(emptyReportDraft());
-    setDailySuccess('הדוח אופס וחזר לטיוטה.');
-    setIsDailySaving(false);
-    await loadDailyReports(selectedDate);
-  };
-
   const deleteSelectedReport = async () => {
     if (!selectedReport || !dbProfile || !canDeleteSelectedReport) return;
     setReportPendingDelete(selectedReport);
@@ -2792,13 +2717,11 @@ export default function ForumPage() {
 
     const closed = (closedRows ?? []) as DailyReportRow[];
 
-    // Checking only "did anything close" is not enough: `is_commander`
-    // (migration 010's "commander update all" policy) recognizes מ"פ/סמ"פ or
-    // permission_level >= 90, but the UI grants this button to מש"ד too
-    // (permission_level 85, via hasCompanyWideUiAccess). A מש"ד's bulk update
-    // is silently narrowed by RLS to the "owner update own" policy, so it
+    // Checking only "did anything close" is not enough: if the caller's role
+    // and the database's is_commander ever disagree, the bulk update is
+    // silently narrowed by RLS to the "owner update own" policy, so it
     // closes only their own report — `closed.length` is a real, positive
-    // number, and the old `=== 0` check saw a success. Comparing against how
+    // number, and an `=== 0` check would see a success. Comparing against how
     // many were actually open beforehand is what tells full from partial
     // apart; the two are otherwise indistinguishable from the response alone.
     const openBefore = dailyReports.filter(report => report.status !== 'closed').length;
@@ -2885,7 +2808,7 @@ export default function ForumPage() {
 
           <label className="block">
             <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">תוכן *</span>
-            <AutoGrowTextarea value={body} onChange={event => setBody(event.target.value)} className="command-input" placeholder="כתוב את העדכון המרכזי, החלטות, פערים או דגשים להמשך." disabled={isSubmitting} />
+            <AutoGrowTextarea autoList value={body} onChange={event => setBody(event.target.value)} className="command-input" placeholder="כתוב את העדכון המרכזי, החלטות, פערים או דגשים להמשך." disabled={isSubmitting} />
           </label>
 
           {canSeeAll && (
@@ -2952,7 +2875,7 @@ export default function ForumPage() {
                     </label>
                     <label className="block">
                       <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">תוכן *</span>
-                      <AutoGrowTextarea value={editPostBody} onChange={event => setEditPostBody(event.target.value)} className="command-input" disabled={isSubmitting} />
+                      <AutoGrowTextarea autoList value={editPostBody} onChange={event => setEditPostBody(event.target.value)} className="command-input" disabled={isSubmitting} />
                     </label>
                     {canSeeAll && (
                       <label className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] px-4 py-3">
@@ -3064,7 +2987,7 @@ export default function ForumPage() {
         ] as Array<[ReportDraftTextField, string]>).map(([field, label]) => (
           <label key={field} className="block">
             <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">{label}</span>
-            <AutoGrowTextarea value={reportDraft[field]} onChange={event => handleStructuredFieldChange(field, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
+            <AutoGrowTextarea autoList value={reportDraft[field]} onChange={event => handleStructuredFieldChange(field, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
           </label>
         ))}
       </div>
@@ -3344,7 +3267,7 @@ export default function ForumPage() {
             </label>
             <label className="block">
               <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">התייחסות/דיווח</span>
-              <AutoGrowTextarea value={reportDraft.notes} onChange={event => updateDraft('notes', event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
+              <AutoGrowTextarea autoList value={reportDraft.notes} onChange={event => updateDraft('notes', event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
             </label>
           </div>
         ) : (
@@ -3389,7 +3312,7 @@ export default function ForumPage() {
                 {squadPrimaryFields.map(field => (
                   <label key={field.key} className="block">
                     <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">{field.label}</span>
-                    <AutoGrowTextarea value={reportDraft[field.key]} onChange={event => handleStructuredFieldChange(field.key, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
+                    <AutoGrowTextarea autoList value={reportDraft[field.key]} onChange={event => handleStructuredFieldChange(field.key, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
                     {field.sensitive && <FieldPrivacyHint />}
                   </label>
                 ))}
@@ -3408,13 +3331,13 @@ export default function ForumPage() {
                 {squadSecondaryFields.map(field => (
                   <label key={field.key} className={field.wide ? 'block lg:col-span-2' : 'block'}>
                     <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">{field.label}</span>
-                    <AutoGrowTextarea value={reportDraft[field.key]} onChange={event => handleStructuredFieldChange(field.key, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
+                    <AutoGrowTextarea autoList value={reportDraft[field.key]} onChange={event => handleStructuredFieldChange(field.key, event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
                   </label>
                 ))}
                 {selectedNode.level === 'company' && (
                   <label className="block lg:col-span-2">
                     <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">דגשי מ״פ <span className="text-xs font-bold text-[var(--text-muted-accessible)]">(ידני — לא נגזר אוטומטית)</span></span>
-                    <AutoGrowTextarea value={reportDraft.commander_closing} onChange={event => handleStructuredFieldChange('commander_closing', event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
+                    <AutoGrowTextarea autoList value={reportDraft.commander_closing} onChange={event => handleStructuredFieldChange('commander_closing', event.target.value)} className="command-input" disabled={isDailySaving || isSelectedReportReadOnly} />
                   </label>
                 )}
               </div>
@@ -3426,9 +3349,11 @@ export default function ForumPage() {
 
         {canPublishForum && selectedNode.level === 'company' && renderCompanyPublishBlock()}
 
-        <div className="tactical-glass-card flex flex-col gap-3 rounded-3xl p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="text-sm font-bold text-[var(--text-muted-accessible)]">היררכיית המחלקות המלאה תוצג כאן לאחר שיוך משתמשים ליחידות.</div>
-          <div className="flex flex-wrap gap-2">
+        {/* The report's actions (מ״פ, 24.11.2026: fewer buttons). One button
+            per thing to do, shown only when it applies — no disabled
+            look-alikes — and nothing that wipes a report sits next to "הגש".
+            The reset-report button is gone; deleting stays apart, under פעולות מתקדמות. */}
+        <div className="tactical-glass-card flex flex-wrap items-center gap-2 rounded-3xl p-4">
             {selectedReport?.status === 'closed' && (
               <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--tactical-glass)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)]">
                 <Lock className="h-4 w-4 text-[var(--brand)]" />
@@ -3440,12 +3365,7 @@ export default function ForumPage() {
                 פתח נעילה
               </GlossyButton>
             )}
-            {selectedReport && canSeeAll && selectedReport.status !== 'closed' && (
-              <GlossyButton variant="slate" onClick={() => void closeSelectedReport()} disabled={isDailySaving}>
-                סגור
-              </GlossyButton>
-            )}
-            {selectedReport && selectedReport.status !== 'closed' && (
+            {selectedReport && selectedReport.status !== 'closed' && selectedReport.status !== 'submitted' && (
               <GlossyButton variant="slate" onClick={() => void submitSelectedReport()} disabled={isDailySaving}>
                 <CheckCircle2 className="h-4 w-4" />
                 הגש לדרג הבא
@@ -3476,23 +3396,17 @@ export default function ForumPage() {
                 )}
               </>
             )}
-            {canResetSelectedReport && (
-              <GlossyButton variant="slate" onClick={() => void resetSelectedReport()} disabled={isDailySaving}>
-                <RefreshCw className="h-4 w-4" />
-                אפס דוח
+            {/* "סגור" and "אשר ושחרר" were two buttons doing the same close. */}
+            {selectedReport && canSeeAll && selectedReport.status !== 'closed' && (
+              <GlossyButton variant="slate" onClick={() => void closeSelectedReport()} disabled={isDailySaving}>
+                {selectedReport.status === 'submitted' ? 'אשר ושחרר' : 'סגור'}
               </GlossyButton>
             )}
-            {canSeeAll && (
-              <>
-                <GlossyButton variant="slate" onClick={() => void closeSelectedReport()} disabled={isDailySaving || selectedReport?.status !== 'submitted'}>
-                  אשר ושחרר
-                </GlossyButton>
-                <GlossyButton variant="slate" onClick={() => void returnSelectedReport()} disabled={isDailySaving || selectedReport?.status !== 'submitted'}>
-                  החזר לדרג מטה
-                </GlossyButton>
-              </>
+            {selectedReport && canSeeAll && selectedReport.status === 'submitted' && (
+              <GlossyButton variant="slate" onClick={() => void returnSelectedReport()} disabled={isDailySaving}>
+                החזר לדרג מטה
+              </GlossyButton>
             )}
-          </div>
         </div>
         {canDeleteSelectedReport && (
           <div className="rounded-3xl border border-[var(--color-danger)]/25 bg-[var(--color-danger)]/10 p-3">
@@ -3656,7 +3570,7 @@ export default function ForumPage() {
                               type="button"
                               data-node-id={node.id}
                               onClick={handleSelectDailyNode}
-                              className={`w-full rounded-2xl border px-4 py-3 text-right transition ${isActive ? 'border-[var(--brand)]/35 bg-[var(--brand)]/10 shadow-[0_12px_28px_rgba(255,107,2,0.12)]' : 'border-[var(--border-subtle)] bg-[var(--tactical-glass)] hover:bg-[var(--surface)]'}`}
+                              className={`w-full rounded-2xl border px-4 py-3 text-right transition ${isActive ? 'border-[var(--brand)]/35 bg-[var(--brand)]/10 shadow-[0_12px_28px_rgba(31,122,46,0.12)]' : 'border-[var(--border-subtle)] bg-[var(--tactical-glass)] hover:bg-[var(--surface)]'}`}
                             >
                               <span className="flex items-start justify-between gap-3">
                                 <span className="min-w-0">
@@ -3797,17 +3711,6 @@ export default function ForumPage() {
         description="פעולה זו תשמור את הנוסח הסופי ותסגור את כל דוחות היום לכלל הפלוגה. הדוחות ינעלו לקריאה בלבד. להמשיך?"
         confirmLabel="הפץ וסגור"
         loading={isCompanyReportBusy}
-      />
-
-      <CommandConfirmDialog
-        open={!!reportPendingReset}
-        onCancel={() => setReportPendingReset(null)}
-        onConfirm={() => void confirmResetSelectedReport()}
-        title="איפוס דוח"
-        description="האם לאפס את הדוח? התוכן יימחק והדוח יחזור לטיוטה."
-        confirmLabel="אפס דוח"
-        destructive
-        loading={isDailySaving}
       />
 
       <CommandConfirmDialog

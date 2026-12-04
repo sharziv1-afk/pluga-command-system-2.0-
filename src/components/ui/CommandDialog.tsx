@@ -1,9 +1,38 @@
 'use client';
 
-import React, { useEffect, useId, useRef } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { X, AlertTriangle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { CommandButton } from './CommandButton';
+import {
+  GENIE_CLOSE_EASING,
+  GENIE_CLOSE_MS,
+  GENIE_OPEN_EASING,
+  GENIE_OPEN_MS,
+  GENIE_POINTER_WINDOW_MS,
+  genieKeyframes,
+  reverseGenieKeyframes,
+  type GeniePoint,
+} from '@/lib/ui/genie';
+
+// The last tap or click anywhere on the page: the point a window opened by
+// it pours out of (src/lib/ui/genie.ts). One listener for the whole app,
+// installed the first time a dialog mounts.
+let lastPointer: (GeniePoint & { at: number }) | null = null;
+let isTrackingPointer = false;
+function trackPointer() {
+  if (isTrackingPointer || typeof document === 'undefined') return;
+  isTrackingPointer = true;
+  document.addEventListener(
+    'pointerdown',
+    event => { lastPointer = { x: event.clientX, y: event.clientY, at: Date.now() }; },
+    { capture: true, passive: true },
+  );
+}
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
 
 type OverlayVariant = 'dialog' | 'sheet';
 
@@ -47,16 +76,82 @@ export const CommandOverlay: React.FC<CommandOverlayProps> = ({
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descId = useId();
+  // Where this window came out of, kept so it closes back into the same point.
+  const originRef = useRef<GeniePoint | null>(null);
+  const animationRef = useRef<Animation | null>(null);
 
+  useEffect(() => { trackPointer(); }, []);
+
+  // Most callers clear what the window shows in the same update that closes
+  // it (the selected item goes back to null). The last content shown while
+  // open is kept for the closing animation only, so the window is sucked
+  // away still showing it rather than empty; once closed it is dropped.
+  const [lastShown, setLastShown] = useState({ title, description, children, footer });
+  const [isClosing, setIsClosing] = useState(false);
   useEffect(() => {
+    if (open) setLastShown({ title, description, children, footer });
+  }, [open, title, description, children, footer]);
+  const view = !open && isClosing ? lastShown : { title, description, children, footer };
+
+  // A layout effect: when the window starts closing, setIsClosing has to
+  // swap the kept content in before the browser paints the emptied one.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
-    if (open && !dialog.open) {
+    if (open) {
+      if (dialog.open) {
+        // Reopened while it was still closing: stop the close where it is.
+        if (dialog.classList.contains('is-closing')) {
+          animationRef.current?.cancel();
+          animationRef.current = null;
+          dialog.classList.remove('is-closing');
+          setIsClosing(false);
+        }
+        return;
+      }
+      const recent = lastPointer && Date.now() - lastPointer.at < GENIE_POINTER_WINDOW_MS ? lastPointer : null;
+      const canAnimate = Boolean(recent) && typeof dialog.animate === 'function' && !prefersReducedMotion();
+      originRef.current = canAnimate && recent ? { x: recent.x, y: recent.y } : null;
+      // .is-genie turns the CSS entrance off; without a tap the old one stays.
+      dialog.classList.toggle('is-genie', Boolean(originRef.current));
       dialog.showModal();
       document.body.style.overflow = 'hidden';
-    } else if (!open && dialog.open) {
-      dialog.close();
+      if (originRef.current) {
+        animationRef.current = dialog.animate(
+          genieKeyframes(dialog.getBoundingClientRect(), originRef.current),
+          { duration: GENIE_OPEN_MS, easing: GENIE_OPEN_EASING },
+        );
+      }
+      return;
     }
+    if (!dialog.open) return;
+    const origin = originRef.current;
+    if (!origin || typeof dialog.animate !== 'function' || prefersReducedMotion()) {
+      dialog.close();
+      return;
+    }
+    animationRef.current?.cancel();
+    dialog.classList.add('is-closing');
+    setIsClosing(true);
+    const closing = dialog.animate(
+      reverseGenieKeyframes(dialog.getBoundingClientRect(), origin),
+      { duration: GENIE_CLOSE_MS, easing: GENIE_CLOSE_EASING, fill: 'forwards' },
+    );
+    animationRef.current = closing;
+    let isDone = false;
+    const finish = () => {
+      if (isDone || animationRef.current !== closing) return;
+      isDone = true;
+      animationRef.current = null;
+      dialog.close();
+      dialog.classList.remove('is-closing');
+      setIsClosing(false);
+      closing.cancel();
+    };
+    closing.onfinish = finish;
+    // A background tab may pause the animation and never finish it: the
+    // window still has to close.
+    window.setTimeout(finish, GENIE_CLOSE_MS + 80);
   }, [open]);
 
   useEffect(() => {
@@ -95,16 +190,16 @@ export const CommandOverlay: React.FC<CommandOverlayProps> = ({
       ref={ref}
       onClick={handleBackdropClick}
       aria-labelledby={titleId}
-      aria-describedby={description ? descId : describedById}
+      aria-describedby={view.description ? descId : describedById}
       className={cn('command-overlay', variant === 'sheet' ? 'command-sheet' : 'command-dialog', className)}
     >
       <div className={cn('flex max-h-[inherit] flex-col', variant === 'sheet' && 'h-full')} dir="rtl">
         <header className="flex items-start justify-between gap-3 border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="min-w-0">
-            <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">{title}</h2>
-            {description && (
+            <h2 id={titleId} className="text-base font-semibold text-[var(--text-primary)]">{view.title}</h2>
+            {view.description && (
               <p id={descId} className="mt-1 text-meta leading-relaxed text-[var(--text-muted-accessible)]">
-                {description}
+                {view.description}
               </p>
             )}
           </div>
@@ -119,12 +214,12 @@ export const CommandOverlay: React.FC<CommandOverlayProps> = ({
         </header>
 
         <div className={cn('min-h-0 flex-1 overflow-y-auto px-5 py-4', variant === 'sheet' && 'custom-scrollbar')}>
-          {children}
+          {view.children}
         </div>
 
-        {footer && (
+        {view.footer && (
           <footer className="safe-bottom flex items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--surface)] px-5 py-3">
-            {footer}
+            {view.footer}
           </footer>
         )}
       </div>

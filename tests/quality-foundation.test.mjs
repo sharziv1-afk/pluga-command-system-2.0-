@@ -131,7 +131,6 @@ test('in-flight lock releases after an exception and permits retry', async () =>
 test('dashboard quick-create flows use the tested shared lock lifecycle', () => {
   const dashboardSource = readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8');
   const flowMarkers = [
-    ['handleQuickRequestSubmit', 'handleQuickTaskSubmit'],
     ['handleQuickTaskSubmit', 'handleQuickEventSubmit'],
     ['handleQuickEventSubmit', 'if (isContextLoading || isLoading)'],
   ];

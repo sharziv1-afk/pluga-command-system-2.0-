@@ -7,9 +7,7 @@ import {
   AlertTriangle,
   CalendarClock,
   CheckSquare,
-  ClipboardList,
   Clock,
-  FilePlus2,
   Loader2,
   MessageSquare,
   RadioTower,
@@ -21,7 +19,7 @@ import {
 import { PageHeader } from '@/components/layout/PageHeader';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Skeleton } from '@/components/ui/Skeleton';
-import { eventStatusLabels, requestStatusLabels, taskStatusLabels } from '@/lib/statusLabels';
+import { eventStatusLabels, taskStatusLabels } from '@/lib/statusLabels';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { CommandOverlay } from '@/components/ui/CommandDialog';
 import { createAuditLog } from '@/lib/audit';
@@ -37,10 +35,9 @@ import { taskUnitIdFor } from '@/lib/taskVisibility';
 import { PERSONAL_TASK_CATEGORY, assigneeForCategoryChange, taskCategoryOptions } from '@/lib/taskCategories';
 import { addDaysToDateKey, formatTime, getJerusalemDateKey } from '@/lib/datetime';
 
-type RequestStatus = 'open' | 'in_progress' | 'approved' | 'rejected' | 'completed' | 'cancelled';
 type TaskStatus = 'open' | 'in_progress' | 'blocked' | 'completed' | 'cancelled';
-type DashboardItemType = 'request' | 'task' | 'event';
-type QuickCreateType = 'request' | 'task' | 'event';
+type DashboardItemType = 'task' | 'event';
+type QuickCreateType = 'task' | 'event';
 type EventType = DbEvent['event_type'];
 
 type DbProfile = {
@@ -52,27 +49,6 @@ type DbProfile = {
   permission_level: number;
   unit_name?: string | null;
   units?: { name: string } | null;
-};
-
-type DashboardRequest = {
-  id: string;
-  title: string;
-  description: string | null;
-  status: RequestStatus;
-  request_type: string;
-  requested_by: string | null;
-  assigned_to: string | null;
-  unit_id: string | null;
-  event_id: string | null;
-  metadata: {
-    category?: string;
-    priority?: string;
-    creator_name?: string;
-    creator_role?: string;
-    creator_unit?: string;
-  } | null;
-  created_at: string;
-  updated_at: string;
 };
 
 type DashboardUser = {
@@ -111,20 +87,10 @@ type CommandBrief = {
 
 type DashboardData = {
   profile: DbProfile | null;
-  requests: DashboardRequest[];
   tasks: DbTask[];
   events: DbEvent[];
   usersById: Record<string, DashboardUser>;
   errors: string[];
-};
-
-type QuickRequestForm = {
-  title: string;
-  description: string;
-  category: string;
-  priority: 'רגילה' | 'גבוהה' | 'דחופה';
-  eventId: string;
-  assignedTo: string;
 };
 
 type QuickTaskForm = {
@@ -146,15 +112,6 @@ type QuickEventForm = {
   description: string;
 };
 
-const defaultRequestForm: QuickRequestForm = {
-  title: '',
-  description: '',
-  category: 'לוגיסטיקה',
-  priority: 'רגילה',
-  eventId: 'none',
-  assignedTo: 'none',
-};
-
 const defaultTaskForm: QuickTaskForm = {
   title: '',
   description: '',
@@ -174,8 +131,6 @@ const defaultEventForm: QuickEventForm = {
   description: '',
 };
 
-const requestCategories = ['לוגיסטיקה', 'רפואה', 'קשר', 'רכב', 'כוח אדם', 'אחר'];
-const requestPriorities: QuickRequestForm['priority'][] = ['רגילה', 'גבוהה', 'דחופה'];
 const taskPriorities = ['רגילה', 'חשובה', 'דחופה', 'קריטית'];
 const eventTypeOptions: { value: EventType; label: string }[] = [
   { value: 'training', label: 'אימון' },
@@ -198,18 +153,9 @@ const toneClasses: Record<SummaryCard['tone'], string> = {
   red: 'border-[var(--color-danger)]/25 bg-[var(--color-danger)]/10 text-[var(--color-danger)]',
 };
 
-function isActiveRequest(request: DashboardRequest) {
-  return request.status === 'open' || request.status === 'in_progress' || request.status === 'approved';
-}
-
 // "1 משימות באיחור" reads wrong; a count of one gets its own phrase.
 function countPhrase(count: number, one: string, many: string) {
   return count === 1 ? one : `${count} ${many}`;
-}
-
-function isUrgentRequest(request: DashboardRequest) {
-  const priority = request.metadata?.priority;
-  return priority === 'גבוהה' || priority === 'דחופה' || priority === 'high' || priority === 'urgent';
 }
 
 function isActiveTask(task: DbTask) {
@@ -260,35 +206,12 @@ function getUserName(usersById: Record<string, DashboardUser>, id: string | null
 
 function buildSummaryCards(data: DashboardData, profileId: string | null): SummaryCard[] {
   const todayKey = getJerusalemDayKey(new Date());
-  const openRequests = data.requests.filter(isActiveRequest);
-  const urgentRequests = openRequests.filter(isUrgentRequest);
   const openTasks = data.tasks.filter(isActiveTask);
   const overdueTasks = openTasks.filter(task => isOverdueTask(task));
   const todayEvents = data.events.filter(event => getJerusalemDayKey(event.starts_at) === todayKey);
-  const myItems = [
-    ...data.requests.filter(request => request.assigned_to === profileId || request.requested_by === profileId),
-    ...data.tasks.filter(task => task.assigned_to === profileId || task.created_by === profileId),
-  ].filter(item => 'request_type' in item ? isActiveRequest(item) : isActiveTask(item));
+  const myItems = data.tasks.filter(task => (task.assigned_to === profileId || task.created_by === profileId) && isActiveTask(task));
 
   return [
-    {
-      title: 'דרישות פעילות',
-      value: String(openRequests.length),
-      subtitle: 'פתוחות, בטיפול או מאושרות',
-      compactSubtitle: 'פתוחות / בטיפול',
-      icon: ClipboardList,
-      tone: 'orange',
-      href: '/requests',
-    },
-    {
-      title: 'דרישות דחופות',
-      value: String(urgentRequests.length),
-      subtitle: 'עדיפות גבוהה או דחופה',
-      compactSubtitle: 'גבוהה / דחופה',
-      icon: AlertTriangle,
-      tone: urgentRequests.length > 0 ? 'red' : 'slate',
-      href: '/requests',
-    },
     {
       title: 'משימות פתוחות',
       value: String(openTasks.length),
@@ -335,9 +258,7 @@ function buildCommandBrief(
   role: string | null | undefined,
 ): CommandBrief {
   const titlePrefix = getCommandBriefTitle(role);
-  const openRequests = data.requests.filter(isActiveRequest).length;
   const activeTasks = data.tasks.filter(isActiveTask);
-  const urgentRequests = data.requests.filter(request => isActiveRequest(request) && isUrgentRequest(request)).length;
   const blockedTasks = activeTasks.filter(task => task.status === 'blocked').length;
   const overdueTasks = activeTasks.filter(task => isOverdueTask(task)).length;
   // Only events that have not ended yet; the "מופעים היום" card counts all of today's.
@@ -347,7 +268,6 @@ function buildCommandBrief(
   }).length;
 
   const items = [
-    urgentRequests > 0 ? countPhrase(urgentRequests, 'דרישה אחת בעדיפות גבוהה', 'דרישות בעדיפות גבוהה') : null,
     blockedTasks > 0 ? countPhrase(blockedTasks, 'משימה אחת תקועה', 'משימות תקועות') : null,
     overdueTasks > 0 ? countPhrase(overdueTasks, 'משימה אחת באיחור', 'משימות באיחור') : null,
     remainingTodayEvents > 0 ? countPhrase(remainingTodayEvents, 'מופע אחד נותר היום', 'מופעים נותרו היום') : null,
@@ -362,10 +282,10 @@ function buildCommandBrief(
     };
   }
 
-  if (openRequests > 0 || activeTasks.length > 0 || remainingTodayEvents > 0) {
+  if (activeTasks.length > 0 || remainingTodayEvents > 0) {
     return {
       title: `${titlePrefix}: תמונת מצב יציבה`,
-      text: `אין כרגע פריטים דחופים. ${countPhrase(openRequests, 'דרישה אחת פעילה', 'דרישות פעילות')}, ${countPhrase(activeTasks.length, 'משימה אחת פתוחה', 'משימות פתוחות')} ${remainingTodayEvents === 1 ? 'ו' : 'ו-'}${countPhrase(remainingTodayEvents, 'מופע אחד שנותר היום', 'מופעים שנותרו היום')}.`,
+      text: `אין כרגע פריטים דחופים. ${countPhrase(activeTasks.length, 'משימה אחת פתוחה', 'משימות פתוחות')} ${remainingTodayEvents === 1 ? 'ו' : 'ו-'}${countPhrase(remainingTodayEvents, 'מופע אחד שנותר היום', 'מופעים שנותרו היום')}.`,
       tone: 'steady',
       items: items.length > 0 ? items.slice(0, 3) : ['אפשר להמשיך מעקב שוטף מהכרטיסים למטה'],
     };
@@ -373,7 +293,7 @@ function buildCommandBrief(
 
   return {
     title: `${titlePrefix}: אין עומס פתוח`,
-    text: 'אין כרגע דרישות, משימות או מופעים פעילים. אפשר לפתוח פריט חדש לפי צורך.',
+    text: 'אין כרגע משימות או מופעים פעילים. אפשר לפתוח פריט חדש לפי צורך.',
     tone: 'empty',
     items: ['הכפתורים למעלה זמינים לפתיחה מהירה'],
   };
@@ -382,32 +302,6 @@ function buildCommandBrief(
 function buildAttentionItems(data: DashboardData): DashboardItem[] {
   const now = new Date();
   const soonLimit = now.getTime() + 6 * 60 * 60 * 1000;
-
-  const urgentRequests: DashboardItem[] = data.requests
-    .filter(request => isActiveRequest(request) && isUrgentRequest(request))
-    .map(request => ({
-      id: request.id,
-      type: 'request',
-      title: request.title,
-      meta: `${request.metadata?.category || request.request_type} · ${request.metadata?.priority || 'רגילה'}`,
-      status: requestStatusLabels[request.status],
-      href: '/requests',
-      priority: request.metadata?.priority === 'דחופה' || request.metadata?.priority === 'urgent' ? 10 : 8,
-      time: getRelativeTime(request.created_at),
-    }));
-
-  const waitingRequests: DashboardItem[] = data.requests
-    .filter(request => request.status === 'open' || request.status === 'in_progress')
-    .map(request => ({
-      id: request.id,
-      type: 'request',
-      title: request.title,
-      meta: request.metadata?.category || request.request_type,
-      status: requestStatusLabels[request.status],
-      href: '/requests',
-      priority: request.status === 'in_progress' ? 5 : 4,
-      time: getRelativeTime(request.created_at),
-    }));
 
   const blockedOrOverdueTasks: DashboardItem[] = data.tasks
     .filter(task => task.status === 'blocked' || isOverdueTask(task, now))
@@ -440,7 +334,7 @@ function buildAttentionItems(data: DashboardData): DashboardItem[] {
 
   const seen = new Set<string>();
 
-  return [...urgentRequests, ...blockedOrOverdueTasks, ...soonEvents, ...waitingRequests]
+  return [...blockedOrOverdueTasks, ...soonEvents]
     .sort((a, b) => b.priority - a.priority)
     .filter((item) => {
       const dedupeKey = `${item.type}:${item.id}`;
@@ -466,7 +360,6 @@ function getOpenTasks(data: DashboardData) {
 
 const emptyDashboardData: DashboardData = {
   profile: null,
-  requests: [],
   tasks: [],
   events: [],
   usersById: {},
@@ -489,7 +382,6 @@ export default function DashboardPage() {
   const quickCreateInFlight = useRef(false);
   const [quickCreateError, setQuickCreateError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
-  const [requestForm, setRequestForm] = useState<QuickRequestForm>(defaultRequestForm);
   const [taskForm, setTaskForm] = useState<QuickTaskForm>(defaultTaskForm);
   const [eventForm, setEventForm] = useState<QuickEventForm>(defaultEventForm);
 
@@ -523,13 +415,7 @@ export default function DashboardPage() {
     // The events the dashboard uses — today's schedule, the next few hours,
     // and the quick-create event picker — are all from today onward.
     const todayKey = getJerusalemDateKey(new Date());
-    const [requestsResult, tasksResult, eventsResult] = await Promise.all([
-      supabase
-        .from('requests')
-        .select('id,title,description,status,request_type,requested_by,assigned_to,unit_id,event_id,metadata,created_at,updated_at')
-        .order('created_at', { ascending: false })
-        .limit(80)
-        .returns<DashboardRequest[]>(),
+    const [tasksResult, eventsResult] = await Promise.all([
       supabase
         .from('tasks')
         .select('id,title,description,status,priority,assigned_to,created_by,unit_id,event_id,due_at,completed_at,metadata,created_at,updated_at')
@@ -563,13 +449,6 @@ export default function DashboardPage() {
       units: { name: currentUser.assigned_frame },
     };
 
-    if (requestsResult.error) {
-      logSupabaseError('Dashboard requests lookup failed', requestsResult.error);
-      nextData.errors.push('טעינת הדרישות נכשלה.');
-    } else {
-      nextData.requests = requestsResult.data ?? [];
-    }
-
     if (tasksResult.error) {
       logSupabaseError('Dashboard tasks lookup failed', tasksResult.error);
       nextData.errors.push('טעינת המשימות נכשלה.');
@@ -585,10 +464,6 @@ export default function DashboardPage() {
     }
 
     const userIds = new Set<string>();
-    nextData.requests.forEach(request => {
-      if (request.assigned_to) userIds.add(request.assigned_to);
-      if (request.requested_by) userIds.add(request.requested_by);
-    });
     nextData.tasks.forEach(task => {
       if (task.assigned_to) userIds.add(task.assigned_to);
       if (task.created_by) userIds.add(task.created_by);
@@ -662,22 +537,16 @@ export default function DashboardPage() {
     () => buildCommandBrief(dashboardData, attentionItems, todayEvents, briefRole),
     [dashboardData, attentionItems, todayEvents, briefRole],
   );
-  const { taskCountByEventId, requestCountByEventId } = useMemo(() => {
+  const taskCountByEventId = useMemo(() => {
     const taskCounts = new Map<string, number>();
     for (const task of dashboardData.tasks) {
       if (!task.event_id) continue;
       taskCounts.set(task.event_id, (taskCounts.get(task.event_id) ?? 0) + 1);
     }
-    const requestCounts = new Map<string, number>();
-    for (const request of dashboardData.requests) {
-      if (!request.event_id) continue;
-      requestCounts.set(request.event_id, (requestCounts.get(request.event_id) ?? 0) + 1);
-    }
-    return { taskCountByEventId: taskCounts, requestCountByEventId: requestCounts };
-  }, [dashboardData.tasks, dashboardData.requests]);
+    return taskCounts;
+  }, [dashboardData.tasks]);
 
   const resetQuickForms = () => {
-    setRequestForm(defaultRequestForm);
     setTaskForm(defaultTaskForm);
     setEventForm(defaultEventForm);
     setQuickCreateError(null);
@@ -693,77 +562,6 @@ export default function DashboardPage() {
     setSuccessMessage(null);
     setQuickCreateError(null);
     setQuickCreateType(type);
-  };
-
-  const handleQuickRequestSubmit = async () => {
-    if (!currentUser || !profile) {
-      setQuickCreateError('לא נמצא פרופיל משתמש פעיל. יש להתחבר מחדש.');
-      return;
-    }
-
-    const title = requestForm.title.trim();
-    if (!title) {
-      setQuickCreateError('כותרת הדרישה היא שדה חובה.');
-      return;
-    }
-
-    try {
-      const eventId = requestForm.eventId === 'none' ? null : requestForm.eventId;
-      const assignedTo = requestForm.assignedTo === 'none' ? null : requestForm.assignedTo;
-      const metadata = {
-        category: requestForm.category,
-        priority: requestForm.priority,
-        creator_name: profile.name || currentUser.full_name,
-        creator_role: profile.role || currentUser.role,
-        creator_unit: profile.units?.name || currentUser.assigned_frame,
-      };
-
-      await runQuickCreateMutation(
-        quickCreateInFlight,
-        setIsQuickCreateSubmitting,
-        async () => {
-          setQuickCreateError(null);
-          const result = await supabase
-            .from('requests')
-            .insert({
-              title,
-              description: requestForm.description.trim() || null,
-              request_type: requestForm.category,
-              status: 'open',
-              requested_by: currentUser.id,
-              unit_id: profile.unit_id,
-              event_id: eventId,
-              assigned_to: assignedTo,
-              metadata,
-            })
-            .select('id')
-            .single<{ id: string }>();
-          if (result.error) logSupabaseError('Dashboard quick request insert failed', result.error);
-          return result;
-        },
-        'יצירת הדרישה נכשלה. בדוק הרשאות או נסה שוב.',
-        setQuickCreateError,
-        async createdRequest => {
-          void createAuditLog(supabase, {
-            userId: profile.id,
-            userName: profile.name,
-            userRole: profile.role,
-            actionType: 'request_created',
-            entityType: 'request',
-            entityId: createdRequest.id,
-            newValue: { title, request_type: requestForm.category, status: 'open', event_id: eventId, metadata },
-          });
-
-          setQuickCreateType(null);
-          resetQuickForms();
-          setSuccessMessage('הדרישה נוצרה בהצלחה.');
-          await loadDashboard();
-        },
-      );
-    } catch (submitError) {
-      logSupabaseError('Dashboard quick request insert threw', submitError);
-      setQuickCreateError(ambiguousMutationMessage);
-    }
   };
 
   const handleQuickTaskSubmit = async () => {
@@ -947,19 +745,17 @@ export default function DashboardPage() {
     <div className="space-y-5 text-right">
       <PageHeader
         title="לוח מפקד"
-        subtitle="תמונת מצב עדכנית של הפלוגה, המשימות, הדרישות והלו״ז"
+        subtitle="תמונת מצב עדכנית של הפלוגה, המשימות והלו״ז"
         actions={
           <div className="relative flex flex-wrap justify-end gap-2">
             <Link href="/forum" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[var(--action)]/45 bg-[var(--action)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--action-hover)]">
               <MessageSquare className="h-4 w-4" />
               פורום מוביל
             </Link>
-            <QuickActionButton onClick={() => openQuickCreate('request')} icon={FilePlus2} label="פתיחת דרישה" />
             <QuickActionButton onClick={() => openQuickCreate('task')} icon={CheckSquare} label="יצירת משימה" />
             <QuickActionButton onClick={() => openQuickCreate('event')} icon={CalendarClock} label="הוספת מופע" />
             <QuickCreateModal
               type={quickCreateType}
-              requestForm={requestForm}
               taskForm={taskForm}
               eventForm={eventForm}
               eventOptions={eventOptions}
@@ -968,10 +764,8 @@ export default function DashboardPage() {
               error={quickCreateError}
               isSubmitting={isQuickCreateSubmitting}
               onClose={closeQuickCreate}
-              onRequestChange={setRequestForm}
               onTaskChange={setTaskForm}
               onEventChange={setEventForm}
-              onSubmitRequest={handleQuickRequestSubmit}
               onSubmitTask={handleQuickTaskSubmit}
               onSubmitEvent={handleQuickEventSubmit}
             />
@@ -1027,7 +821,6 @@ export default function DashboardPage() {
                   key={event.id}
                   event={event}
                   taskCount={taskCountByEventId.get(event.id) ?? 0}
-                  requestCount={requestCountByEventId.get(event.id) ?? 0}
                 />
               ))}
             </div>
@@ -1059,7 +852,7 @@ function CommandBriefCard({ brief }: { brief: CommandBrief }) {
 
   return (
     <GlassCard
-      className={`border-[var(--brand)]/18 bg-[var(--tactical-glass)] ${isAttention ? 'shadow-[0_16px_40px_rgba(255,107,2,0.12)]' : ''}`}
+      className={`border-[var(--brand)]/18 bg-[var(--tactical-glass)] ${isAttention ? 'shadow-[0_16px_40px_rgba(31,122,46,0.12)]' : ''}`}
       glossHighlight={false}
     >
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -1115,7 +908,6 @@ function QuickActionButton({
 
 function QuickCreateModal({
   type,
-  requestForm,
   taskForm,
   eventForm,
   eventOptions,
@@ -1124,15 +916,12 @@ function QuickCreateModal({
   error,
   isSubmitting,
   onClose,
-  onRequestChange,
   onTaskChange,
   onEventChange,
-  onSubmitRequest,
   onSubmitTask,
   onSubmitEvent,
 }: {
   type: QuickCreateType | null;
-  requestForm: QuickRequestForm;
   taskForm: QuickTaskForm;
   eventForm: QuickEventForm;
   eventOptions: DbEvent[];
@@ -1141,30 +930,25 @@ function QuickCreateModal({
   error: string | null;
   isSubmitting: boolean;
   onClose: () => void;
-  onRequestChange: React.Dispatch<React.SetStateAction<QuickRequestForm>>;
   onTaskChange: React.Dispatch<React.SetStateAction<QuickTaskForm>>;
   onEventChange: React.Dispatch<React.SetStateAction<QuickEventForm>>;
-  onSubmitRequest: () => Promise<void>;
   onSubmitTask: () => Promise<void>;
   onSubmitEvent: () => Promise<void>;
 }) {
   if (!type) return null;
 
   const titles: Record<QuickCreateType, string> = {
-    request: 'פתיחת דרישה מהירה',
     task: 'יצירת משימה מהירה',
     event: 'הוספת מופע מהיר',
   };
 
   const subtitles: Record<QuickCreateType, string> = {
-    request: 'יצירת דרישה בסיסית בלי לצאת מלוח המפקד',
     task: 'משימה קצרה עם שיוך, יעד ומופע אופציונלי',
     event: 'מופע לו״ז בסיסי עם זמן התחלה וסוג',
   };
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (type === 'request') await onSubmitRequest();
     if (type === 'task') await onSubmitTask();
     if (type === 'event') await onSubmitEvent();
   };
@@ -1182,63 +966,6 @@ function QuickCreateModal({
           {error && (
             <div className="mb-4 rounded-2xl border border-[var(--color-danger)]/25 bg-[var(--color-danger)]/10 px-4 py-3 text-sm font-bold text-[var(--color-danger)]">
               {error}
-            </div>
-          )}
-
-          {type === 'request' && (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <QuickField label="כותרת" required className="sm:col-span-2">
-                <input
-                  value={requestForm.title}
-                  onChange={event => onRequestChange(prev => ({ ...prev, title: event.target.value }))}
-                  className="command-input"
-                  placeholder="מה צריך לפתוח?"
-                  disabled={isSubmitting}
-                />
-              </QuickField>
-              <QuickField label="תיאור" className="sm:col-span-2">
-                <textarea
-                  value={requestForm.description}
-                  onChange={event => onRequestChange(prev => ({ ...prev, description: event.target.value }))}
-                  className="command-input min-h-24 resize-none"
-                  placeholder="פירוט קצר, אם צריך"
-                  disabled={isSubmitting}
-                />
-              </QuickField>
-              <QuickField label="קטגוריה">
-                <select
-                  value={requestForm.category}
-                  onChange={event => onRequestChange(prev => ({ ...prev, category: event.target.value }))}
-                  className="command-select"
-                  disabled={isSubmitting}
-                >
-                  {requestCategories.map(category => <option key={category} value={category}>{category}</option>)}
-                </select>
-              </QuickField>
-              <QuickField label="עדיפות">
-                <select
-                  value={requestForm.priority}
-                  onChange={event => onRequestChange(prev => ({ ...prev, priority: event.target.value as QuickRequestForm['priority'] }))}
-                  className="command-select"
-                  disabled={isSubmitting}
-                >
-                  {requestPriorities.map(priority => <option key={priority} value={priority}>{priority}</option>)}
-                </select>
-              </QuickField>
-              <QuickField label="שיוך למטפל" className="sm:col-span-2">
-                <select
-                  value={requestForm.assignedTo}
-                  onChange={event => onRequestChange(prev => ({ ...prev, assignedTo: event.target.value }))}
-                  className="command-select"
-                  disabled={isSubmitting}
-                >
-                  <option value="none">ללא מטפל — אפשר לשייך אחר כך</option>
-                  {assignableUsers.map(user => <option key={user.id} value={user.id}>{user.name || user.email || 'משתמש'}</option>)}
-                </select>
-              </QuickField>
-              <QuickField label="שיוך למופע" className="sm:col-span-2">
-                <EventSelect value={requestForm.eventId} events={eventOptions} disabled={isSubmitting} onChange={eventId => onRequestChange(prev => ({ ...prev, eventId }))} />
-              </QuickField>
             </div>
           )}
 
@@ -1502,11 +1229,9 @@ function SectionHeader({
 function TodayEventCard({
   event,
   taskCount,
-  requestCount,
 }: {
   event: DbEvent;
   taskCount: number;
-  requestCount: number;
 }) {
   return (
     <Link
@@ -1518,9 +1243,9 @@ function TodayEventCard({
           <span className="block text-xs font-semibold text-[var(--color-action-on-surface)]">{formatTime(event.starts_at)}</span>
           <span className="block text-sm font-semibold text-[var(--text-primary)]">{event.title}</span>
           <span className="block text-xs font-semibold text-[var(--text-muted-accessible)]">{event.location || 'ללא מיקום'}</span>
-          {(taskCount > 0 || requestCount > 0) && (
+          {taskCount > 0 && (
             <span className="text-caption mt-2 block font-semibold text-[var(--text-muted-accessible)]">
-              {taskCount} משימות · {requestCount} דרישות קשורות
+              {taskCount === 1 ? 'משימה אחת קשורה' : `${taskCount} משימות קשורות`}
             </span>
           )}
         </div>

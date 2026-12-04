@@ -1,12 +1,15 @@
 'use client';
 
 import React, { useEffect, useId, useMemo, useState } from 'react';
-import { Clock, HeartHandshake, Lightbulb, Pencil, Plus, Search, Shield, Sparkles, Trash2, Users, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, Clock, HeartHandshake, Lightbulb, Package, Pencil, Plus, Search, Shield, Sparkles, Timer, Trash2, UserRound, Users, X, type LucideIcon } from 'lucide-react';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { GlossyButton } from '@/components/ui/GlossyButton';
+import { MetricCard } from '@/components/ui/MetricCard';
 import { SkeletonCard } from '@/components/ui/Skeleton';
 import { CommandConfirmDialog, CommandOverlay } from '@/components/ui/CommandDialog';
 import { CommandButton } from '@/components/ui/CommandButton';
-import { CommandInput, CommandSelect } from '@/components/ui/CommandField';
+import { CommandInput } from '@/components/ui/CommandField';
 import { AutoGrowTextarea } from '@/components/ui/AutoGrowTextarea';
 import { createAuditLog } from '@/lib/audit';
 import { useApp } from '@/lib/context/AppContext';
@@ -15,6 +18,7 @@ import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { logSupabaseError } from '@/lib/supabase/error';
 import { didRowsUpdate } from '@/lib/supabase/assertUpdated';
 import { cn } from '@/lib/utils';
+import { parseActivityDetails } from '@/lib/activities/details';
 
 /**
  * The activities bank (מ״פ, 04.12.2026): short activities a commander can take
@@ -39,12 +43,16 @@ type Activity = {
   created_at: string;
 };
 
-const CATEGORY_STYLE: Record<ActivityCategory, { icon: LucideIcon; tone: string }> = {
-  'היכרות': { icon: Users, tone: 'text-[var(--color-info)] bg-[var(--color-info)]/10 border-[var(--color-info)]/20' },
-  'גיבוש': { icon: HeartHandshake, tone: 'text-[var(--color-warning)] bg-[var(--color-warning)]/10 border-[var(--color-warning)]/20' },
-  'צבאי': { icon: Shield, tone: 'text-[var(--color-action-on-surface)] bg-[var(--action)]/10 border-[var(--action)]/20' },
-  'אחר': { icon: Sparkles, tone: 'text-[var(--text-secondary)] bg-[var(--surface-muted)] border-[var(--border-strong)]' },
+// The tinted icon tile is the same one the mentoring and dashboard cards use.
+const CATEGORY_STYLE: Record<ActivityCategory, { icon: LucideIcon; tile: string }> = {
+  'היכרות': { icon: Users, tile: 'text-[var(--color-info)] bg-[var(--color-info)]/10' },
+  'גיבוש': { icon: HeartHandshake, tile: 'text-[var(--color-warning)] bg-[var(--color-warning)]/10' },
+  'צבאי': { icon: Shield, tile: 'text-[var(--color-action-on-surface)] bg-[var(--brand)]/10' },
+  'אחר': { icon: Sparkles, tile: 'text-[var(--text-secondary)] bg-[var(--surface-muted)]' },
 };
+
+/** "קצרות" — the MetricCard that filters to activities this short or shorter. */
+const QUICK_MINUTES = 15;
 
 type ActivityForm = {
   title: string;
@@ -76,6 +84,7 @@ export function ActivitiesBank() {
   const [success, setSuccess] = useState<string | null>(null);
   const [filter, setFilter] = useState<ActivityCategory | 'all'>('all');
   const [query, setQuery] = useState('');
+  const [quickOnly, setQuickOnly] = useState(false);
 
   const [selected, setSelected] = useState<Activity | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -116,9 +125,10 @@ export function ActivitiesBank() {
     const needle = query.trim();
     return activities.filter(activity =>
       (filter === 'all' || activity.category === filter)
+      && (!quickOnly || activity.duration_minutes <= QUICK_MINUTES)
       && (!needle || [activity.title, activity.summary, activity.details, activity.equipment].some(text => text?.includes(needle))),
     );
-  }, [activities, filter, query]);
+  }, [activities, filter, query, quickOnly]);
 
   const openCreate = () => {
     setEditing(null);
@@ -245,47 +255,76 @@ export function ActivitiesBank() {
     }
   };
 
-  const filters: Array<{ id: ActivityCategory | 'all'; label: string }> = [
-    { id: 'all', label: 'הכל' },
-    ...ACTIVITY_CATEGORIES.map(category => ({ id: category, label: category })),
-  ];
+  const counts = useMemo(() => {
+    const byCategory = new Map<ActivityCategory | 'all', number>([['all', activities.length]]);
+    for (const activity of activities) byCategory.set(activity.category, (byCategory.get(activity.category) ?? 0) + 1);
+    return byCategory;
+  }, [activities]);
+  const quickCount = activities.filter(activity => activity.duration_minutes <= QUICK_MINUTES).length;
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const newThisWeek = activities.filter(activity => new Date(activity.created_at).getTime() >= weekAgo).length;
+
+  const chipClass = (isActive: boolean) => cn(
+    'touch-target inline-flex items-center rounded-2xl border px-3 py-2 text-xs font-bold transition active:scale-95',
+    isActive
+      ? 'border-[var(--action)]/40 bg-[var(--action)]/12 text-[var(--color-action-on-surface)]'
+      : 'border-[var(--border-strong)] bg-[var(--tactical-glass)] text-[var(--text-muted-accessible)] hover:border-[var(--action)]/30',
+  );
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="סינון לפי סוג">
-          {filters.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={filter === item.id}
-              onClick={() => setFilter(item.id)}
-              className={cn(
-                'min-h-9 shrink-0 rounded-full border px-4 text-meta font-semibold transition active:scale-95',
-                filter === item.id
-                  ? 'border-[var(--action)] bg-[var(--action)] text-white'
-                  : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:border-[var(--action)]',
-              )}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center gap-2">
-          <label className="relative flex-1 sm:w-56">
-            <span className="sr-only">חיפוש פעילות</span>
-            <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted-accessible)]" />
-            <input
-              type="search"
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              placeholder="חיפוש"
-              className="min-h-10 w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] pe-3 ps-9 text-sm text-[var(--text-primary)] outline-none focus-visible:border-[var(--action)] focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
-            />
-          </label>
-          <CommandButton onClick={openCreate} icon={<Plus className="h-4 w-4" />}>הוסף פעילות</CommandButton>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        <MetricCard label="פעילויות במאגר" value={activities.length} icon={Lightbulb} tone="brand" />
+        <MetricCard
+          label={`קצרות — עד ${QUICK_MINUTES} דק׳`}
+          value={quickCount}
+          icon={Timer}
+          tone="info"
+          onClick={() => setQuickOnly(current => !current)}
+          active={quickOnly}
+        />
+        <div className="col-span-2 lg:col-span-1">
+          <MetricCard label="נוספו השבוע" value={newThisWeek} icon={Sparkles} tone="success" />
         </div>
       </div>
+
+      <GlassCard className="space-y-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="סינון לפי סוג">
+            {(['all', ...ACTIVITY_CATEGORIES] as const).map(id => (
+              <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)} className={chipClass(filter === id)}>
+                {id === 'all' ? 'הכל' : id}
+                <span className="mr-2 rounded-full bg-[var(--tactical-glass)] px-2 py-0.5 text-caption text-[var(--text-primary)]">{counts.get(id) ?? 0}</span>
+              </button>
+            ))}
+            {quickOnly && (
+              <button type="button" aria-pressed onClick={() => setQuickOnly(false)} className={cn(chipClass(true), 'rounded-full')}>
+                <Timer className="ml-1 h-3.5 w-3.5" />
+                עד {QUICK_MINUTES} דק׳
+                <X className="mr-1.5 h-3.5 w-3.5" aria-label="בטל" />
+              </button>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="relative min-w-0 flex-1 lg:w-60">
+              <span className="sr-only">חיפוש פעילות</span>
+              <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted-accessible)]" />
+              <input
+                type="search"
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder="חיפוש פעילות"
+                className="min-h-11 w-full rounded-2xl border border-[var(--border-strong)] bg-[var(--tactical-glass)] pe-3 ps-9 text-sm font-semibold text-[var(--text-primary)] outline-none transition placeholder:text-[var(--text-muted-accessible)] focus-visible:border-[var(--action)] focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+              />
+            </label>
+            <GlossyButton variant="orange" size="sm" onClick={openCreate}>
+              <Plus className="h-4 w-4" />
+              פעילות חדשה
+            </GlossyButton>
+          </div>
+        </div>
+        <p className="text-xs font-bold text-[var(--text-muted-accessible)]">מציג {visible.length} מתוך {activities.length} פעילויות</p>
+      </GlassCard>
 
       {success && (
         <div role="status" className="rounded-2xl border border-[var(--color-success)]/25 bg-[var(--color-success)]/10 px-4 py-3 text-sm font-bold text-[var(--color-success)]">{success}</div>
@@ -295,7 +334,7 @@ export function ActivitiesBank() {
       )}
 
       {isLoading ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
@@ -307,8 +346,8 @@ export function ActivitiesBank() {
           description={activities.length === 0 ? 'הוסף את הפעילות הראשונה — משהו קצר שעבד לך עם החיילים.' : 'נסה סוג אחר או חיפוש אחר.'}
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map(activity => {
+        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+          {visible.map((activity, index) => {
             const style = CATEGORY_STYLE[activity.category] ?? CATEGORY_STYLE['אחר'];
             const Icon = style.icon;
             return (
@@ -317,25 +356,44 @@ export function ActivitiesBank() {
                 type="button"
                 data-item-id={activity.id}
                 onClick={() => setSelected(activity)}
-                className="activity-card group flex flex-col gap-3 rounded-[var(--radius-xl)] border border-[var(--border-subtle)] bg-[var(--surface)] p-4 text-right shadow-[var(--shadow-xs)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--action)]/40 hover:shadow-[var(--shadow-md)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)] active:scale-[0.98]"
+                style={{ '--i': Math.min(index, 12) } as React.CSSProperties}
+                className="activity-card tactical-glass-card group flex flex-col gap-4 p-4 text-right sm:p-5"
               >
-                <span className="flex items-center justify-between gap-2">
-                  <span className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-caption font-semibold', style.tone)}>
-                    <Icon className="h-3.5 w-3.5" />
-                    {activity.category}
+                <span className="flex items-start gap-3">
+                  <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition duration-300 group-hover:scale-105', style.tile)}>
+                    <Icon className="h-5 w-5" />
                   </span>
-                  <span className="inline-flex items-center gap-1 text-caption font-semibold text-[var(--text-muted-accessible)]">
-                    <Clock className="h-3.5 w-3.5" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-semibold leading-snug text-[var(--text-primary)]">{activity.title}</span>
+                    <span className="mt-0.5 block text-xs font-bold text-[var(--text-muted-accessible)]">{activity.category}</span>
+                  </span>
+                  <span className="inline-flex min-h-7 shrink-0 items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--tactical-glass)] px-2.5 text-caption font-bold text-[var(--text-primary)]">
+                    <Clock className="h-3.5 w-3.5 text-[var(--color-action-on-surface)]" />
                     {durationLabel(activity.duration_minutes)}
                   </span>
                 </span>
-                <span className="text-base font-semibold text-[var(--text-primary)]">{activity.title}</span>
+
                 {activity.summary && (
-                  <span className="line-clamp-3 text-sm leading-relaxed text-[var(--text-secondary)]">{activity.summary}</span>
+                  <span className="line-clamp-3 text-sm leading-6 text-[var(--text-secondary)]">{activity.summary}</span>
                 )}
-                {activity.created_by_name && (
-                  <span className="mt-auto text-caption text-[var(--text-muted-accessible)]">נוסף ע״י {activity.created_by_name}</span>
+
+                {activity.equipment && (
+                  <span className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] px-3 py-2.5">
+                    <span className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]">
+                      <Package className="h-3.5 w-3.5" />
+                      ציוד
+                    </span>
+                    <span className="mt-1 block truncate text-sm font-semibold text-[var(--text-primary)]">{activity.equipment}</span>
+                  </span>
                 )}
+
+                <span className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3 text-xs font-bold">
+                  <span className="truncate text-[var(--text-muted-accessible)]">{activity.created_by_name ? `נוסף ע״י ${activity.created_by_name}` : 'מאגר הפלוגה'}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[var(--color-action-on-surface)]">
+                    לפירוט
+                    <ChevronLeft className="h-4 w-4 transition-transform duration-300 group-hover:-translate-x-1" />
+                  </span>
+                </span>
               </button>
             );
           })}
@@ -346,7 +404,7 @@ export function ActivitiesBank() {
         open={Boolean(selected)}
         onClose={() => setSelected(null)}
         title={selected?.title ?? ''}
-        description={selected ? `${selected.category} · כ־${durationLabel(selected.duration_minutes)}` : undefined}
+        description={selected?.summary ?? undefined}
         className="command-dialog-wide"
         footer={selected && (
           <>
@@ -360,24 +418,7 @@ export function ActivitiesBank() {
           </>
         )}
       >
-        {selected && (
-          <div className="space-y-4 text-sm leading-relaxed text-[var(--text-secondary)]">
-            {selected.summary && <p className="text-base text-[var(--text-primary)]">{selected.summary}</p>}
-            {selected.equipment && (
-              <section>
-                <h3 className="mb-1 text-meta font-semibold text-[var(--text-primary)]">ציוד</h3>
-                <p>{selected.equipment}</p>
-              </section>
-            )}
-            <section>
-              <h3 className="mb-1 text-meta font-semibold text-[var(--text-primary)]">איך מעבירים</h3>
-              <p className="whitespace-pre-line">{selected.details}</p>
-            </section>
-            {selected.created_by_name && (
-              <p className="text-caption text-[var(--text-muted-accessible)]">נוסף ע״י {selected.created_by_name}</p>
-            )}
-          </div>
-        )}
+        {selected && <ActivityDetails activity={selected} />}
       </CommandOverlay>
 
       <CommandOverlay
@@ -407,15 +448,35 @@ export function ActivitiesBank() {
             placeholder="למשל: שיחת היכרות — החפץ שלי"
             disabled={isSaving}
           />
+          <div className="flex flex-col gap-1.5">
+            <span className="text-meta font-bold text-[var(--text-primary)]">סוג</span>
+            <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="סוג">
+              {ACTIVITY_CATEGORIES.map(category => {
+                const CategoryIcon = CATEGORY_STYLE[category].icon;
+                const isPicked = form.category === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    role="radio"
+                    aria-checked={isPicked}
+                    disabled={isSaving}
+                    onClick={() => setForm(prev => ({ ...prev, category }))}
+                    className={cn(
+                      'flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-bold transition active:scale-95',
+                      isPicked
+                        ? 'border-[var(--action)]/40 bg-[var(--action)]/12 text-[var(--color-action-on-surface)]'
+                        : 'border-[var(--border-strong)] bg-[var(--tactical-glass)] text-[var(--text-muted-accessible)] hover:border-[var(--action)]/30',
+                    )}
+                  >
+                    <CategoryIcon className="h-5 w-5" />
+                    {category}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <div className="grid grid-cols-2 gap-3">
-            <CommandSelect
-              label="סוג"
-              value={form.category}
-              onChange={event => setForm(prev => ({ ...prev, category: event.target.value as ActivityCategory }))}
-              disabled={isSaving}
-            >
-              {ACTIVITY_CATEGORIES.map(category => <option key={category} value={category}>{category}</option>)}
-            </CommandSelect>
             <CommandInput
               label="כמה זמן (דקות)"
               required
@@ -427,6 +488,14 @@ export function ActivitiesBank() {
               onChange={event => setForm(prev => ({ ...prev, duration: event.target.value }))}
               disabled={isSaving}
             />
+            <CommandInput
+              label="ציוד"
+              maxLength={500}
+              value={form.equipment}
+              onChange={event => setForm(prev => ({ ...prev, equipment: event.target.value }))}
+              placeholder="אין / שמיכה, דף ועט…"
+              disabled={isSaving}
+            />
           </div>
           <CommandInput
             label="תקציר בשורה אחת"
@@ -434,14 +503,6 @@ export function ActivitiesBank() {
             value={form.summary}
             onChange={event => setForm(prev => ({ ...prev, summary: event.target.value }))}
             placeholder="מה עושים, במשפט — זה מה שרואים על הכרטיס"
-            disabled={isSaving}
-          />
-          <CommandInput
-            label="ציוד"
-            maxLength={500}
-            value={form.equipment}
-            onChange={event => setForm(prev => ({ ...prev, equipment: event.target.value }))}
-            placeholder="אין / שמיכה, דף ועט…"
             disabled={isSaving}
           />
           <div className="flex flex-col gap-1.5">
@@ -452,16 +513,16 @@ export function ActivitiesBank() {
             <AutoGrowTextarea
               id={detailsFieldId}
               autoList
-              rows={6}
+              rows={7}
               required
               maxLength={6000}
               value={form.details}
               onChange={event => setForm(prev => ({ ...prev, details: event.target.value }))}
-              placeholder={'מטרה: …\n\nמהלך:\n1. …'}
+              placeholder={'מטרה: …\n\nמהלך:\n1. …\n\nדגשים:\n* …'}
               disabled={isSaving}
-              className="w-full min-h-36 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] outline-none focus-visible:border-[var(--action)] focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
+              className="w-full min-h-40 rounded-[var(--radius-md)] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm leading-relaxed text-[var(--text-primary)] outline-none focus-visible:border-[var(--action)] focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]"
             />
-            <p className="text-caption text-[var(--text-muted-accessible)]">"1." או "* " בתחילת שורה ממשיכים רשימה לבד.</p>
+            <p className="text-caption leading-relaxed text-[var(--text-muted-accessible)]">שורה כמו "מהלך:" פותחת חלק. "1." ממשיך מספור לבד, ו־"* " הופך לרשימה.</p>
           </div>
         </form>
       </CommandOverlay>
@@ -476,6 +537,78 @@ export function ActivitiesBank() {
         destructive
         loading={isDeleting}
       />
+    </div>
+  );
+}
+
+/** The opened activity: three facts up top, then the description laid out. */
+function ActivityDetails({ activity }: { activity: Activity }) {
+  const style = CATEGORY_STYLE[activity.category] ?? CATEGORY_STYLE['אחר'];
+  const Icon = style.icon;
+  const blocks = parseActivityDetails(activity.details);
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 text-sm sm:grid-cols-3">
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
+          <p className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]"><Clock className="h-3.5 w-3.5" />משך</p>
+          <p className="mt-1 font-bold text-[var(--text-primary)]">כ־{durationLabel(activity.duration_minutes)}</p>
+        </div>
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
+          <p className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]"><Icon className="h-3.5 w-3.5" />סוג</p>
+          <p className="mt-1 font-bold text-[var(--text-primary)]">{activity.category}</p>
+        </div>
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
+          <p className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]"><UserRound className="h-3.5 w-3.5" />נוסף ע״י</p>
+          <p className="mt-1 truncate font-bold text-[var(--text-primary)]">{activity.created_by_name ?? 'מאגר הפלוגה'}</p>
+        </div>
+        {activity.equipment && (
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3 sm:col-span-3">
+            <p className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]"><Package className="h-3.5 w-3.5" />ציוד</p>
+            <p className="mt-1 font-bold leading-relaxed text-[var(--text-primary)]">{activity.equipment}</p>
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-3 text-sm leading-7 text-[var(--text-secondary)]">
+        {blocks.map((block, blockIndex) => {
+          if (block.kind === 'heading') {
+            return (
+              <h3 key={blockIndex} className="flex items-center gap-2 pt-1 text-sm font-bold text-[var(--text-primary)]">
+                <span className="h-4 w-1 rounded-full bg-[var(--action)]" aria-hidden />
+                {block.text}
+              </h3>
+            );
+          }
+          if (block.kind === 'steps') {
+            return (
+              <ol key={blockIndex} className="relative space-y-3 before:absolute before:bottom-3 before:right-[13px] before:top-3 before:w-px before:bg-[var(--border-strong)]">
+                {block.items.map((item, itemIndex) => (
+                  <li key={itemIndex} className="relative flex items-start gap-3">
+                    <span className="relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--action)]/35 bg-[var(--surface)] text-xs font-bold text-[var(--color-action-on-surface)]">
+                      {itemIndex + 1}
+                    </span>
+                    <span className="pt-0.5">{item}</span>
+                  </li>
+                ))}
+              </ol>
+            );
+          }
+          if (block.kind === 'bullets') {
+            return (
+              <ul key={blockIndex} className="space-y-1.5">
+                {block.items.map((item, itemIndex) => (
+                  <li key={itemIndex} className="flex items-start gap-2.5">
+                    <span className="mt-[11px] h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--color-action-on-surface)]" aria-hidden />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+            );
+          }
+          return <p key={blockIndex}>{block.text}</p>;
+        })}
+      </div>
     </div>
   );
 }

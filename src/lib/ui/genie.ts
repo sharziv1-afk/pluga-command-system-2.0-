@@ -59,9 +59,12 @@ export function reverseGenieKeyframes(rect: GenieRect, point: GeniePoint): Genie
     .map(frame => ({ ...frame, offset: Math.round((1 - frame.offset) * 100) / 100 }));
 }
 
-export const GENIE_OPEN_MS = 520;
+export const GENIE_OPEN_MS = 560;
 export const GENIE_CLOSE_MS = 420;
-export const GENIE_OPEN_EASING = 'cubic-bezier(.22,.9,.24,1)';
+// A gentler start than a plain ease-out, so the funnel stays on screen long
+// enough to be seen before the window fills (checked frame by frame on the
+// live site, 04.12.2026).
+export const GENIE_OPEN_EASING = 'cubic-bezier(.32,.72,.24,1)';
 export const GENIE_CLOSE_EASING = 'cubic-bezier(.55,0,.75,.35)';
 /** A tap older than this did not open the window (a keyboard or a timer did). */
 export const GENIE_POINTER_WINDOW_MS = 1500;

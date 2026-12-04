@@ -1121,3 +1121,27 @@ option {
 .command-overlay.is-closing { pointer-events: none; }
 .command-overlay.is-closing::backdrop { animation: command-fade-out 380ms var(--ease-standard) forwards; }
 @keyframes command-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* Activities bank cards (04.12.2026). Built on .tactical-glass-card; a
+   thin green ring (box-shadow, since dark mode pins the border colour with
+   !important) and a lift on hover, and a short staggered entrance — each card
+   carries its index in --i. "backwards", not "both": once the entrance ends
+   the hover transform has to win again. */
+.activity-card {
+  cursor: pointer;
+  animation: activity-card-in 460ms var(--ease-emphasized) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.activity-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--action) 45%, transparent), var(--shadow-md);
+}
+.activity-card:active { transform: scale(0.985); }
+.activity-card:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus-ring), var(--shadow-md);
+}
+@keyframes activity-card-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}

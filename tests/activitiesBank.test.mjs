@@ -72,3 +72,23 @@ test('every window uses it, and falls back without a tap or with reduced motion'
   assert.match(dialog, /window\.setTimeout\(finish, GENIE_CLOSE_MS \+ 80\);/, 'a paused animation still closes the window');
   assert.match(dialog, /const view = !open && isClosing \? lastShown : \{ title, description, children, footer \};/, 'it closes still showing its content');
 });
+
+test('the description is laid out: "label:" sections, numbered steps, bullets', async () => {
+  const { parseActivityDetails } = await import('../src/lib/activities/details.ts');
+  const blocks = parseActivityDetails('מטרה: היכרות ראשונה.\n\nמהלך:\n1. יושבים במעגל.\n2. כל חייל מספר.\n\nדגשים:\n• לשמור על שעון.\n* מותר פאס.\nשורה חופשית');
+  assert.deepEqual(blocks, [
+    { kind: 'heading', text: 'מטרה' },
+    { kind: 'paragraph', text: 'היכרות ראשונה.' },
+    { kind: 'heading', text: 'מהלך' },
+    { kind: 'steps', items: ['יושבים במעגל.', 'כל חייל מספר.'] },
+    { kind: 'heading', text: 'דגשים' },
+    { kind: 'bullets', items: ['לשמור על שעון.', 'מותר פאס.'] },
+    { kind: 'paragraph', text: 'שורה חופשית' },
+  ]);
+  assert.deepEqual(parseActivityDetails('סתם טקסט בלי מבנה'), [{ kind: 'paragraph', text: 'סתם טקסט בלי מבנה' }], 'free text is never dropped');
+});
+
+test('the page is built from the site\'s own parts, not its own styling', () => {
+  for (const part of ['<MetricCard', '<GlassCard', '<GlossyButton', 'tactical-glass-card', 'bg-[var(--tactical-glass)]']) assert.ok(bank.includes(part), part);
+  assert.match(bank, /role="radiogroup" aria-label="סוג"/, 'the type is picked from four tiles, not a dropdown');
+});

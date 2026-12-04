@@ -49,7 +49,10 @@ export type AuditActionType =
   | 'mentoring_entry_created'
   | 'mentoring_entry_updated'
   | 'mentoring_entry_converted_to_task'
-  | 'mentoring_entry_deleted';
+  | 'mentoring_entry_deleted'
+  | 'activity_created'
+  | 'activity_updated'
+  | 'activity_deleted';
 
 export interface CreateAuditLogParams {
   userId: string;
@@ -70,7 +73,8 @@ export interface CreateAuditLogParams {
     | 'tracking_record'
     | 'tracking_week'
     | 'tracking_export'
-    | 'mentoring_entry';
+    | 'mentoring_entry'
+    | 'activity';
   entityId: string;
   previousValue?: Record<string, unknown> | null;
   newValue?: Record<string, unknown> | null;

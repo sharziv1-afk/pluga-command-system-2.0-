@@ -94,6 +94,14 @@ const nextConfig: NextConfig = {
   // Detected at startup rather than hardcoded — see localNetworkOrigins above.
   // No effect on production builds.
   allowedDevOrigins: localNetworkOrigins(),
+  // 04.12.2026: the help page became the activities bank and the requests
+  // page was removed. Old links and bookmarks land somewhere useful.
+  async redirects() {
+    return [
+      { source: '/help', destination: '/activities', permanent: false },
+      { source: '/requests', destination: '/dashboard', permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

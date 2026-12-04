@@ -966,7 +966,7 @@ export default function TasksPage() {
       <SearchParamsWatcher onChange={params => setFocusTaskId(uuidParam(params, 'item'))} />
       <PageHeader
         title="משימות ובקרה פלוגתית"
-        subtitle="עבודה שמוטלת על בעל תפקיד, עם אחראי, תאריך יעד ותוצר — משהו שצריך לבצע. אם מישהו אחר צריך לספק לך משהו, פתח דרישה."
+        subtitle="עבודה שמוטלת על בעל תפקיד, עם אחראי, תאריך יעד ותוצר — משהו שצריך לבצע."
       />
 
       {isOffline && (

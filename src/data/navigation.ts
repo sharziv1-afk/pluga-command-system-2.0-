@@ -2,13 +2,12 @@ import {
   CalendarClock,
   CheckSquare,
   GraduationCap,
-  HelpCircle,
   LayoutDashboard,
+  Lightbulb,
   type LucideIcon,
   MessageSquare,
   Shield,
   Table2,
-  Truck,
   User,
 } from 'lucide-react';
 
@@ -35,17 +34,18 @@ export const navigationItems: NavItem[] = [
   { name: 'מעקב', path: '/tracking', icon: Table2 },
   { name: 'לו״ז', path: '/schedule', icon: CalendarClock },
   { name: 'לוח מפקד', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'דרישות', path: '/requests', icon: Truck },
   { name: 'חניכה', path: '/mentoring', icon: GraduationCap, commanderOnly: true },
   { name: 'אישור משתמשים', path: '/admin', icon: Shield, adminOnly: true },
   { name: 'פרופיל אישי', path: '/profile', icon: User },
-  { name: 'עזרה ומדריך', path: '/help', icon: HelpCircle },
+  // מ״פ, 04.12.2026: the help page became a bank of short activities, and
+  // the requests page was removed (it was not in use).
+  { name: 'מאגר פעילויות', path: '/activities', icon: Lightbulb },
 ];
 
 /** Modules currently available from navigation and direct URLs. */
 export const activeModulePaths = [
-  '/forum', '/tasks', '/tracking', '/schedule', '/dashboard', '/requests',
-  '/mentoring', '/admin', '/profile', '/help',
+  '/forum', '/tasks', '/tracking', '/schedule', '/dashboard',
+  '/mentoring', '/admin', '/profile', '/activities',
 ] as const;
 
 /** Nav items visible to a user, filtered by admin/commander access. */

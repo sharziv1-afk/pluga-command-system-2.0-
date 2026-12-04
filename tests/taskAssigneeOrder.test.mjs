@@ -69,7 +69,6 @@ test('picking an event fills the due date in both the new and the edit form', ()
 
 test('every page that lists people puts them in company-hierarchy order', () => {
   const read = (path) => readFileSync(path, 'utf8');
-  assert.match(read('src/app/(protected)/requests/page.tsx'), /assignableUsers = sortByCompanyHierarchy\(assignableUsersResult\.data \?\? \[\]\);/);
   assert.match(read('src/app/(protected)/schedule/page.tsx'), /setResponsibleUsers\(sortByCompanyHierarchy\(dedupedUsers\)\);/);
   assert.match(read('src/app/(protected)/forum/page.tsx'), /setOwnerOptions\(sortByCompanyHierarchy\(/);
   assert.match(read('src/components/mentoring/MentoringPanel.tsx'), /const nextMentees = sortByCompanyHierarchy\(/);

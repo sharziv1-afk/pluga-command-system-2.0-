@@ -80,6 +80,9 @@ export function ActivitiesBank() {
 
   const [activities, setActivities] = useState<Activity[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // When the list was loaded; "נוספו השבוע" counts back from it (a render
+  // must not read the clock).
+  const [loadedAt, setLoadedAt] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const [filter, setFilter] = useState<ActivityCategory | 'all'>('all');
@@ -111,6 +114,7 @@ export function ActivitiesBank() {
       setError('לא הצלחנו לטעון את מאגר הפעילויות. נסה לרענן בעוד רגע.');
     } else {
       setActivities(data ?? []);
+      setLoadedAt(Date.now());
     }
     setIsLoading(false);
   };
@@ -261,7 +265,7 @@ export function ActivitiesBank() {
     return byCategory;
   }, [activities]);
   const quickCount = activities.filter(activity => activity.duration_minutes <= QUICK_MINUTES).length;
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weekAgo = loadedAt - 7 * 24 * 60 * 60 * 1000;
   const newThisWeek = activities.filter(activity => new Date(activity.created_at).getTime() >= weekAgo).length;
 
   const chipClass = (isActive: boolean) => cn(

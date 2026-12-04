@@ -64,11 +64,12 @@ test('role normalization and existing UI capability rules share one truth table'
 
 test('restored navigation puts forum first while preserving privileged module boundaries', () => {
   assert.equal(showSquadReportsInLeadingForum, false, 'squad restoration is a separate product decision');
-  const common = ['/forum', '/tasks', '/tracking', '/schedule', '/dashboard'];
-  assert.deepEqual(visibleNavItems(false).map(({ path }) => path), [...common, '/profile', '/activities']);
-  assert.deepEqual(visibleNavItems(true).map(({ path }) => path), [...common, '/admin', '/profile', '/activities']);
+  // מ״פ, 04.12.2026: forum, tracking, activities, tasks, dashboard, mentoring.
+  const common = ['/forum', '/tracking', '/activities', '/tasks', '/dashboard'];
+  assert.deepEqual(visibleNavItems(false).map(({ path }) => path), [...common, '/schedule', '/profile']);
+  assert.deepEqual(visibleNavItems(true).map(({ path }) => path), [...common, '/schedule', '/admin', '/profile']);
   assert.deepEqual(visibleNavItems(true, true).map(({ path }) => path), [
-    ...common, '/mentoring', '/admin', '/profile', '/activities',
+    ...common, '/mentoring', '/schedule', '/admin', '/profile',
   ]);
   assert.deepEqual(activeModulePaths, visibleNavItems(true, true).map(({ path }) => path));
 });

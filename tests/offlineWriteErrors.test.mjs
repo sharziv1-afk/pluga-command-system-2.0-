@@ -38,7 +38,6 @@ test('every create path that reports a failure routes its message through the he
   const guarded = [
     ['src/app/(protected)/tasks/page.tsx', ['ליצור את המשימה']],
     ['src/app/(protected)/schedule/page.tsx', ['ליצור את המופע']],
-    ['src/app/(protected)/requests/page.tsx', ['לפתוח את הדרישה']],
   ];
 
   for (const [file, fragments] of guarded) {

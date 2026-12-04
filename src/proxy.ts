@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 const protectedRoutes = [
+  '/activities',
   '/admin',
   '/dashboard',
   '/forum',
@@ -76,5 +77,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/dashboard/:path*', '/forum/:path*', '/help/:path*', '/mentoring/:path*', '/profile/:path*', '/requests/:path*', '/schedule/:path*', '/tasks/:path*', '/tracking/:path*'],
+  matcher: ['/activities/:path*', '/admin/:path*', '/dashboard/:path*', '/forum/:path*', '/help/:path*', '/mentoring/:path*', '/profile/:path*', '/requests/:path*', '/schedule/:path*', '/tasks/:path*', '/tracking/:path*'],
 };

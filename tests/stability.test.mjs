@@ -64,11 +64,11 @@ test('role normalization and existing UI capability rules share one truth table'
 
 test('restored navigation puts forum first while preserving privileged module boundaries', () => {
   assert.equal(showSquadReportsInLeadingForum, false, 'squad restoration is a separate product decision');
-  const common = ['/forum', '/tasks', '/tracking', '/schedule', '/dashboard', '/requests'];
-  assert.deepEqual(visibleNavItems(false).map(({ path }) => path), [...common, '/profile', '/help']);
-  assert.deepEqual(visibleNavItems(true).map(({ path }) => path), [...common, '/admin', '/profile', '/help']);
+  const common = ['/forum', '/tasks', '/tracking', '/schedule', '/dashboard'];
+  assert.deepEqual(visibleNavItems(false).map(({ path }) => path), [...common, '/profile', '/activities']);
+  assert.deepEqual(visibleNavItems(true).map(({ path }) => path), [...common, '/admin', '/profile', '/activities']);
   assert.deepEqual(visibleNavItems(true, true).map(({ path }) => path), [
-    ...common, '/mentoring', '/admin', '/profile', '/help',
+    ...common, '/mentoring', '/admin', '/profile', '/activities',
   ]);
   assert.deepEqual(activeModulePaths, visibleNavItems(true, true).map(({ path }) => path));
 });
@@ -89,7 +89,7 @@ test('dashboard restores working links and existing creation flows with a forum 
 
   assert.doesNotMatch(pageRender, /מודולים נוספים אינם זמינים כרגע/);
   assert.match(pageRender, /href="\/forum"/);
-  for (const type of ['request', 'task', 'event']) {
+  for (const type of ['task', 'event']) {
     assert.ok(pageRender.includes(`openQuickCreate('${type}')`));
   }
   assert.match(pageRender, /<QuickCreateModal\b/);
@@ -97,7 +97,7 @@ test('dashboard restores working links and existing creation flows with a forum 
 });
 
 test('operational pages do not refetch the current profile', () => {
-  for (const page of ['dashboard', 'requests', 'tasks', 'schedule', 'forum']) {
+  for (const page of ['dashboard', 'tasks', 'schedule', 'forum']) {
     const source = readFileSync(`src/app/(protected)/${page}/page.tsx`, 'utf8');
     assert.doesNotMatch(source, /select\('id,name,email,role,unit_id,permission_level'\)/, page);
     assert.doesNotMatch(source, /setDbProfile/, page);
@@ -110,19 +110,19 @@ test('profile refresh keeps protected pages mounted and reloads operational data
   assert.match(context, /if \(!preserveReadyState\) \{\s*setCurrentUser\(null\);\s*setAuthStatus\('loading'\)/);
   assert.match(context, /refreshProfileRef\.current = \(\) => loadCurrentProfile\(true\)/);
 
-  for (const page of ['schedule', 'requests', 'tasks', 'forum']) {
+  for (const page of ['schedule', 'tasks', 'forum']) {
     const source = readFileSync(`src/app/(protected)/${page}/page.tsx`, 'utf8');
     assert.match(source, /onClick=\{\(\) => void refreshProfile\(\)\}/, page);
   }
 
-  for (const page of ['schedule', 'requests', 'tasks']) {
+  for (const page of ['schedule', 'tasks']) {
     const source = readFileSync(`src/app/(protected)/${page}/page.tsx`, 'utf8');
     assert.match(source, /\[isContextLoading, currentUser\]/, page);
   }
 });
 
 test('event consumers reuse the derived schedule status', () => {
-  for (const page of ['dashboard', 'requests', 'tasks']) {
+  for (const page of ['dashboard', 'tasks']) {
     const source = readFileSync(`src/app/(protected)/${page}/page.tsx`, 'utf8');
     assert.match(source, /getScheduleDisplayStatus/, page);
   }
@@ -382,13 +382,12 @@ test('an RLS-denied update is distinguished from a real success', () => {
   // against the live API: a denied DELETE returns HTTP 204, empty body, no
   // error). .insert() is exempt — a denied insert raises.
   const FILES = [
-    'src/app/(protected)/requests/page.tsx',
     'src/app/(protected)/schedule/page.tsx',
     'src/app/(protected)/tasks/page.tsx',
     'src/app/(protected)/tracking/page.tsx',
     'src/app/(protected)/admin/page.tsx',
     'src/app/(protected)/forum/page.tsx',
-    'src/components/gaps/GapsPanel.tsx',
+    'src/components/activities/ActivitiesBank.tsx',
     'src/components/mentoring/MentoringPanel.tsx',
   ];
   const unguarded = [];
@@ -619,7 +618,6 @@ test('forum daily save lifecycle unlocks after success, returned errors, and exc
 
 test('row status mutations use a global guard and finally cleanup', () => {
   const cases = [
-    ['requests', /if \(isRequestWritePending\) return;/, /finally \{\s*setUpdatingStatusId\(null\)/],
     ['tasks', /if \(!dbProfile \|\| isTaskWritePending/, /finally \{\s*setUpdatingTaskId\(null\)/],
     ['schedule', /if \(!dbProfile \|\| isEventWritePending/, /finally \{\s*setUpdatingEventId\(null\)/],
   ];
@@ -632,12 +630,8 @@ test('row status mutations use a global guard and finally cleanup', () => {
 });
 
 test('other scalar busy states also use global guards', () => {
-  const requests = readFileSync('src/app/(protected)/requests/page.tsx', 'utf8');
   const tasks = readFileSync('src/app/(protected)/tasks/page.tsx', 'utf8');
 
-  assert.match(requests, /if \(!dbProfile \|\| isRequestWritePending/);
-  assert.match(requests, /if \(loadingCommentsId\) return;/);
-  assert.match(requests, /if \(!currentUser \|\| !dbProfile \|\| isRequestWritePending\) return;/);
   assert.match(tasks, /if \(!dbProfile \|\| isTaskWritePending/);
 });
 

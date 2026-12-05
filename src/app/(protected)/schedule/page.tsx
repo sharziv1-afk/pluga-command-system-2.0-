@@ -76,7 +76,7 @@ type EventRequestView = {
   request_type: string | null;
 };
 
-const eventTypes: EventType[] = ['training', 'lesson', 'logistics', 'meeting', 'inspection', 'operation', 'admin', 'other'];
+const eventTypes: EventType[] = ['training', 'lesson', 'talk', 'logistics', 'meeting', 'inspection', 'operation', 'admin', 'other'];
 const eventStatuses: EventStatus[] = ['scheduled', 'in_progress', 'completed', 'cancelled'];
 
 const tabs: { id: ScheduleTab; label: string }[] = [
@@ -92,6 +92,8 @@ const eventTypeLabels: Record<EventType, string> = {
   training: 'אימון',
   // מ״פ, 05.12.2026 (migration 054).
   lesson: 'שיעור',
+  // מ״פ, 05.12.2026 (migration 055).
+  talk: 'שיחה',
   logistics: 'לוגיסטיקה',
   meeting: 'ישיבה',
   inspection: 'ביקורת',
@@ -106,6 +108,7 @@ const eventTypeLabels: Record<EventType, string> = {
 const eventTypeStyles: Record<EventType, string> = {
   training: 'border-[var(--color-success)]/25 bg-[var(--color-success)]/10 text-[var(--color-success)]',
   lesson: 'border-[var(--color-teal)]/25 bg-[var(--color-teal)]/10 text-[var(--color-teal)]',
+  talk: 'border-[var(--color-warning)]/25 bg-[var(--color-warning)]/10 text-[var(--color-warning)]',
   logistics: 'border-[var(--color-info)]/25 bg-[var(--color-info)]/10 text-[var(--color-info)]',
   meeting: 'border-purple-500/20 bg-purple-500/10 text-purple-700',
   inspection: 'border-[var(--brand)]/25 bg-[var(--brand)]/10 text-[var(--color-action-on-surface)]',

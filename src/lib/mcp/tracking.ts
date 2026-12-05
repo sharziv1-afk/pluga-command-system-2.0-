@@ -39,7 +39,7 @@ export const TRACKING_UNIT_CODES: Record<(typeof TRACKING_UNITS)[number], string
 };
 
 /** Same list as the tracking page's item form. */
-export const TRACKING_CATEGORIES = ['כשירות', 'אימון', 'שיעור', 'מטווח', 'רפואה', 'מנהלה', 'אחר'] as const;
+export const TRACKING_CATEGORIES = ['כשירות', 'אימון', 'שיעור', 'שיחה', 'מטווח', 'רפואה', 'מנהלה', 'אחר'] as const;
 
 export const EVENT_STATUSES = ['scheduled', 'in_progress', 'completed', 'cancelled'] as const;
 

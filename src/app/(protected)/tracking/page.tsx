@@ -152,7 +152,8 @@ const initialWeekForm: WeekFormState = {
   endDate: '',
 };
 
-const itemCategories = ['כשירות', 'אימון', 'מטווח', 'רפואה', 'מנהלה', 'אחר'];
+// מ״פ, 05.12.2026: "שיעור" as in the schedule's event types.
+const itemCategories = ['כשירות', 'אימון', 'שיעור', 'מטווח', 'רפואה', 'מנהלה', 'אחר'];
 
 function formatShortDate(isoDate: string) {
   const [, month, day] = isoDate.split('-');

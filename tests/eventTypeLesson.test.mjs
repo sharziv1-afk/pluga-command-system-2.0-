@@ -14,3 +14,8 @@ test('the database, the schedule, the dashboard and the AI connector all know "l
   assert.match(readFileSync('src/lib/types.ts', 'utf8'), /'training' \| 'lesson' \|/);
   assert.match(readFileSync('src/lib/mcp/writes.ts', 'utf8'), /export const EVENT_TYPES = \['training', 'lesson',/);
 });
+
+test('"שיעור" is also a tracking item category, on the page and in the AI connector', () => {
+  assert.match(readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8'), /const itemCategories = \['כשירות', 'אימון', 'שיעור',/);
+  assert.match(readFileSync('src/lib/mcp/tracking.ts', 'utf8'), /TRACKING_CATEGORIES = \['כשירות', 'אימון', 'שיעור',/);
+});

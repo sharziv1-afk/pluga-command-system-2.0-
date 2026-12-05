@@ -1,0 +1,16 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+// מ״פ, 05.12.2026: "שיעור" is a kind of event, everywhere an event type is chosen.
+
+test('the database, the schedule, the dashboard and the AI connector all know "lesson"', () => {
+  assert.match(readFileSync('supabase/migrations/054_event_type_lesson.sql', 'utf8'), /alter type public\.event_type_enum add value if not exists 'lesson' after 'training';/);
+  const schedule = readFileSync('src/app/(protected)/schedule/page.tsx', 'utf8');
+  assert.match(schedule, /const eventTypes: EventType\[\] = \['training', 'lesson',/);
+  assert.match(schedule, /lesson: 'שיעור',/);
+  assert.match(schedule, /lesson: 'border-\[var\(--color-teal\)\]/, 'it has its own colour');
+  assert.match(readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8'), /\{ value: 'lesson', label: 'שיעור' \}/);
+  assert.match(readFileSync('src/lib/types.ts', 'utf8'), /'training' \| 'lesson' \|/);
+  assert.match(readFileSync('src/lib/mcp/writes.ts', 'utf8'), /export const EVENT_TYPES = \['training', 'lesson',/);
+});

@@ -50,7 +50,7 @@ export interface DbEvent {
   id: string;
   title: string;
   description: string | null;
-  event_type: 'training' | 'logistics' | 'meeting' | 'inspection' | 'operation' | 'admin' | 'other';
+  event_type: 'training' | 'lesson' | 'logistics' | 'meeting' | 'inspection' | 'operation' | 'admin' | 'other';
   starts_at: string;
   ends_at: string | null;
   location: string | null;

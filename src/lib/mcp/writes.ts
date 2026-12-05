@@ -49,7 +49,7 @@ const TASK_STATUSES = ['open', 'in_progress', 'blocked', 'completed', 'cancelled
 const REQUEST_CATEGORIES = ['לוגיסטיקה', 'רפואה', 'קשר', 'רכב', 'כוח אדם', 'אחר'] as const;
 const REQUEST_PRIORITIES = ['נמוכה', 'רגילה', 'גבוהה', 'דחופה'] as const;
 const REQUEST_STATUSES = ['open', 'in_progress', 'approved', 'rejected', 'completed', 'cancelled'] as const;
-export const EVENT_TYPES = ['training', 'logistics', 'meeting', 'inspection', 'operation', 'admin', 'other'] as const;
+export const EVENT_TYPES = ['training', 'lesson', 'logistics', 'meeting', 'inspection', 'operation', 'admin', 'other'] as const;
 
 export const CONFIRM_NOTE = ' Changes real data: tell the user exactly what will be written and get their confirmation before calling.';
 
@@ -280,7 +280,7 @@ export function registerWriteTools(server: McpServer) {
     'create_event',
     {
       title: 'הוספת מופע ללו״ז',
-      description: 'Add an event to the schedule (לו״ז). Times are Israel wall-clock "YYYY-MM-DD HH:mm". Types: training, logistics, meeting, inspection, operation, admin, other. '
+      description: 'Add an event to the schedule (לו״ז). Times are Israel wall-clock "YYYY-MM-DD HH:mm". Types: training, lesson (שיעור), logistics, meeting, inspection, operation, admin, other. '
         + 'notify (who gets a phone notification): none (default — the event only appears in the schedule), responsible, unit (the staff of the creator\'s unit and the units under it), forum (פורום מוביל: מ״פ, סמ״פ, מ״מ 1–4, מש״ד, רס״פ, חובש פלוגתי), custom (the people named in notify_people). The responsible person is always notified.' + CONFIRM_NOTE,
       inputSchema: z.object({
         title: z.string().min(2).max(200),

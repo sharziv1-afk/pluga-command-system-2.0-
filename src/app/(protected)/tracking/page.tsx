@@ -431,13 +431,15 @@ export default function TrackingPage() {
     return new Map(units.map(unit => [unit.id, unit.name]));
   }, [units]);
 
-  // Categories to filter by come from what items actually have, not the fixed
-  // preset list offered when creating one — real data can (and already does)
-  // use a value outside that preset.
-  const availableCategories = useMemo(
-    () => [...new Set(items.map(item => item.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'he')),
-    [items],
-  );
+  // The filter offers every preset category, in the form's order, even one no
+  // item uses yet (מ״פ, 05.12.2026: "שיעור" was missing until an item had it),
+  // and after them any other value real data uses — it can, and already does,
+  // hold one outside the preset.
+  const availableCategories = useMemo(() => {
+    const inUse = new Set(items.map(item => item.category).filter(Boolean));
+    const extra = [...inUse].filter(category => !itemCategories.includes(category)).sort((a, b) => a.localeCompare(b, 'he'));
+    return [...itemCategories, ...extra];
+  }, [items]);
 
   const visibleItems = useMemo(() => {
     return items.filter(item => {

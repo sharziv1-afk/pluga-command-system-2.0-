@@ -19,3 +19,10 @@ test('"שיעור" is also a tracking item category, on the page and in the AI c
   assert.match(readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8'), /const itemCategories = \['כשירות', 'אימון', 'שיעור',/);
   assert.match(readFileSync('src/lib/mcp/tracking.ts', 'utf8'), /TRACKING_CATEGORIES = \['כשירות', 'אימון', 'שיעור',/);
 });
+
+test('the tracking filter offers every preset category, "שיעור" included, even before an item uses it', () => {
+  const page = readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8');
+  const memo = page.slice(page.indexOf('const availableCategories = useMemo'), page.indexOf('const visibleItems = useMemo'));
+  assert.match(memo, /return \[\.\.\.itemCategories, \.\.\.extra\];/);
+  assert.match(memo, /filter\(category => !itemCategories\.includes\(category\)\)/, 'values outside the preset still show, once');
+});

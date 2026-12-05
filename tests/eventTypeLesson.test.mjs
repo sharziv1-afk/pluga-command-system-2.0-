@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EVENT_TYPES } from '../src/lib/mcp/writes.ts';
 
 // מ״פ, 05.12.2026: "שיעור" is a kind of event, everywhere an event type is chosen.
 
@@ -13,5 +12,5 @@ test('the database, the schedule, the dashboard and the AI connector all know "l
   assert.match(schedule, /lesson: 'border-\[var\(--color-teal\)\]/, 'it has its own colour');
   assert.match(readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8'), /\{ value: 'lesson', label: 'שיעור' \}/);
   assert.match(readFileSync('src/lib/types.ts', 'utf8'), /'training' \| 'lesson' \|/);
-  assert.ok(EVENT_TYPES.includes('lesson'));
+  assert.match(readFileSync('src/lib/mcp/writes.ts', 'utf8'), /export const EVENT_TYPES = \['training', 'lesson',/);
 });

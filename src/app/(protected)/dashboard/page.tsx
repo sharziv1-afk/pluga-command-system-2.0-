@@ -135,6 +135,7 @@ const taskPriorities = ['רגילה', 'חשובה', 'דחופה', 'קריטית'
 const eventTypeOptions: { value: EventType; label: string }[] = [
   { value: 'training', label: 'אימון' },
   { value: 'lesson', label: 'שיעור' },
+  { value: 'talk', label: 'שיחה' },
   { value: 'logistics', label: 'לוגיסטיקה' },
   { value: 'meeting', label: 'ישיבה' },
   { value: 'inspection', label: 'ביקורת' },

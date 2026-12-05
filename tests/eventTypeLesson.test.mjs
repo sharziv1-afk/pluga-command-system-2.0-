@@ -7,15 +7,23 @@ import { readFileSync } from 'node:fs';
 test('the database, the schedule, the dashboard and the AI connector all know "lesson"', () => {
   assert.match(readFileSync('supabase/migrations/054_event_type_lesson.sql', 'utf8'), /alter type public\.event_type_enum add value if not exists 'lesson' after 'training';/);
   const schedule = readFileSync('src/app/(protected)/schedule/page.tsx', 'utf8');
-  assert.match(schedule, /const eventTypes: EventType\[\] = \['training', 'lesson',/);
+  assert.match(schedule, /const eventTypes: EventType\[\] = \['training', 'lesson', 'talk',/);
   assert.match(schedule, /lesson: 'שיעור',/);
   assert.match(schedule, /lesson: 'border-\[var\(--color-teal\)\]/, 'it has its own colour');
   assert.match(readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8'), /\{ value: 'lesson', label: 'שיעור' \}/);
-  assert.match(readFileSync('src/lib/types.ts', 'utf8'), /'training' \| 'lesson' \|/);
-  assert.match(readFileSync('src/lib/mcp/writes.ts', 'utf8'), /export const EVENT_TYPES = \['training', 'lesson',/);
+  assert.match(readFileSync('src/lib/types.ts', 'utf8'), /'training' \| 'lesson' \| 'talk' \|/);
+  assert.match(readFileSync('src/lib/mcp/writes.ts', 'utf8'), /export const EVENT_TYPES = \['training', 'lesson', 'talk',/);
 });
 
 test('"שיעור" is also a tracking item category, on the page and in the AI connector', () => {
-  assert.match(readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8'), /const itemCategories = \['כשירות', 'אימון', 'שיעור',/);
-  assert.match(readFileSync('src/lib/mcp/tracking.ts', 'utf8'), /TRACKING_CATEGORIES = \['כשירות', 'אימון', 'שיעור',/);
+  assert.match(readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8'), /const itemCategories = \['כשירות', 'אימון', 'שיעור', 'שיחה',/);
+  assert.match(readFileSync('src/lib/mcp/tracking.ts', 'utf8'), /TRACKING_CATEGORIES = \['כשירות', 'אימון', 'שיעור', 'שיחה',/);
+});
+
+test('"שיחה" (talk) everywhere "שיעור" is: the database, the schedule, the dashboard, tracking and the AI connector', () => {
+  assert.match(readFileSync('supabase/migrations/055_event_type_talk.sql', 'utf8'), /alter type public\.event_type_enum add value if not exists 'talk' after 'lesson';/);
+  const schedule = readFileSync('src/app/(protected)/schedule/page.tsx', 'utf8');
+  assert.match(schedule, /talk: 'שיחה',/);
+  assert.match(schedule, /talk: 'border-\[var\(--color-warning\)\]/, 'it has its own colour');
+  assert.match(readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8'), /\{ value: 'talk', label: 'שיחה' \}/);
 });

@@ -28,7 +28,7 @@ test('forum: one close button, and buttons appear only when they apply', () => {
   const bar = forum.slice(forum.indexOf("{selectedReport?.status === 'closed' && ("), forum.indexOf('{canDeleteSelectedReport && ('));
   assert.equal((bar.match(/closeSelectedReport\(\)/g) ?? []).length, 1, '"סגור" and "אשר ושחרר" were the same action');
   assert.match(bar, /\{selectedReport\.status === 'submitted' \? 'אשר ושחרר' : 'סגור'\}/);
-  assert.match(bar, /selectedReport\.status !== 'closed' && selectedReport\.status !== 'submitted' && \(\s*<GlossyButton variant="slate" onClick=\{\(\) => void submitSelectedReport\(\)\}/, 'no "הגש" on a report already submitted');
+  assert.match(bar, /\(selectedReport \? selectedReport\.status !== 'closed' && selectedReport\.status !== 'submitted' : canUseDraftFormForSelectedNode\) && \(\s*<GlossyButton variant="slate" onClick=\{\(\) => void submitSelectedReport\(\)\}/, 'no "הגש" on a report already submitted; shown on a new one too');
   assert.match(bar, /canSeeAll && selectedReport\.status === 'submitted' && \(\s*<GlossyButton variant="slate" onClick=\{\(\) => void returnSelectedReport\(\)\}/);
   assert.doesNotMatch(bar, /disabled=\{isDailySaving \|\| selectedReport\?\.status !== 'submitted'\}/, 'no greyed-out look-alikes');
 });
@@ -51,4 +51,17 @@ test('the tracking page and the MCP tool say who may add items', () => {
   const mcp = readFileSync('src/lib/mcp/writesMore.ts', 'utf8');
   assert.match(mcp, /platoon commanders \(מ״מ\)/);
   assert.match(mcp, /created_by: c\.profile\.id,/);
+});
+
+// 06.12.2026, platoon 2: a report that opened filled from the previous one
+// ("העתק מאתמול") has no row until it is saved, and "הגש" was neither shown
+// nor did anything there — the מ״מ could not submit without saving first.
+test('forum: "הגש" works on a report that has no row yet, creating it already submitted', () => {
+  const submit = forum.slice(forum.indexOf('const submitSelectedReport'), forum.indexOf('dailySaveInFlight.current = true;', forum.indexOf('const submitSelectedReport')));
+  assert.match(submit, /if \(!selectedReport\) \{\s*await saveSelectedReport\(\{ submit: true \}\);\s*return;\s*\}/);
+  assert.doesNotMatch(submit, /if \(!selectedReport\) return;/, 'never a silent no-op');
+  const save = forum.slice(forum.indexOf('const saveSelectedReport'), forum.indexOf('const submitSelectedReport'));
+  assert.match(save, /status: \(options\.submit \? 'submitted' : 'in_progress'\) as ReportStatus/);
+  assert.match(save, /actionType: 'forum_daily_report_submitted'/);
+  assert.match(save, /setDailySuccess\(options\.submit \? 'הדיווח הוגש' : /);
 });

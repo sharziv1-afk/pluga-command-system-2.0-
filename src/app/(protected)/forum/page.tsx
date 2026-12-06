@@ -1975,7 +1975,10 @@ export default function ForumPage() {
     setSelectedNodeId(`report-${createdReport.id}`);
   };
 
-  const saveSelectedReport = async () => {
+  // submit: the day's report has no row yet (it opened filled from the
+  // previous report, "העתק מאתמול") and the user pressed "הגש" — create it
+  // already submitted, in one step, instead of making them save first.
+  const saveSelectedReport = async (options: { submit?: boolean } = {}) => {
     if (!dbProfile || dailySaveInFlight.current) return;
     if (!selectedNode || selectedNode.level === 'whatsapp' || !canMutateDailyDraft({
       selectedNodeExists: Boolean(selectedNode),
@@ -2010,7 +2013,7 @@ export default function ForumPage() {
         const createdForByCommander = ownerId !== dbProfile.id;
         const updatePayload = {
           content: draftToSave,
-          status: 'in_progress' as ReportStatus,
+          status: (options.submit ? 'submitted' : 'in_progress') as ReportStatus,
           summary_text: selectedNode.level === 'staff' ? draftToSave.notes : draftToSave.personal_note || draftToSave.company_summary,
           whatsapp_text: selectedNode.level === 'company' ? generateWhatsappText('detailed') : null,
         };
@@ -2061,10 +2064,22 @@ export default function ForumPage() {
           previousValue: null,
           newValue: createdReport,
         });
+        if (options.submit) {
+          void createAuditLog(supabase, {
+            userId: dbProfile.id,
+            userName: dbProfile.name,
+            userRole: dbProfile.role,
+            actionType: 'forum_daily_report_submitted',
+            entityType: 'forum_daily_report',
+            entityId: createdReport.id,
+            previousValue: null,
+            newValue: { status: 'submitted' },
+          });
+        }
 
         recordDailyDraftSave(draftToSave, true);
         setSelectedNodeId(selectedNode.id);
-        setDailySuccess('טיוטת הדיווח נשמרה ונפתחה לעבודה.');
+        setDailySuccess(options.submit ? 'הדיווח הוגש' : 'טיוטת הדיווח נשמרה ונפתחה לעבודה.');
         try {
           await loadDailyReports(selectedDate);
         } catch (refreshError) {
@@ -2190,7 +2205,13 @@ export default function ForumPage() {
       setDailyError(selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage);
       return;
     }
-    if (!selectedReport) return;
+    // 06.12.2026: a report that opened filled from the previous one has no
+    // row yet. "הגש" used to do nothing here (and was not even shown), so a
+    // מ״מ who filled it in had no way to submit without pressing "שמור" first.
+    if (!selectedReport) {
+      await saveSelectedReport({ submit: true });
+      return;
+    }
 
     dailySaveInFlight.current = true;
     setIsDailySaving(true);
@@ -3461,7 +3482,7 @@ export default function ForumPage() {
                 פתח נעילה
               </GlossyButton>
             )}
-            {selectedReport && selectedReport.status !== 'closed' && selectedReport.status !== 'submitted' && (
+            {(selectedReport ? selectedReport.status !== 'closed' && selectedReport.status !== 'submitted' : canUseDraftFormForSelectedNode) && (
               <GlossyButton variant="slate" onClick={() => void submitSelectedReport()} disabled={isDailySaving}>
                 <CheckCircle2 className="h-4 w-4" />
                 הגש לדרג הבא

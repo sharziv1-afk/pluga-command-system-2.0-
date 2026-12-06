@@ -55,6 +55,7 @@ import { ClosedForumReportError, writeWithHierarchyResolution } from '@/lib/conc
 import type { HierarchyWriteResult } from '@/lib/concurrency/hierarchyWrite';
 import { cacheGet, cacheSet } from '@/lib/offline/db';
 import { enqueueWrite, flushWriteQueue, pendingWriteCount } from '@/lib/offline/syncEngine';
+import { SAVE_TIMEOUT_MESSAGE, SaveTimeoutError, withTimeout } from '@/lib/withTimeout';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { aggregateCompanyStructured, assignPlatoonReports } from '@/lib/forum/companyReport';
 import type { CompanyReportInput, CompanyReportPlatoon } from '@/lib/forum/companyReport';
@@ -2018,7 +2019,7 @@ export default function ForumPage() {
           whatsapp_text: selectedNode.level === 'company' ? generateWhatsappText('detailed') : null,
         };
 
-        const { data: createdReport, error: createError } = await supabase
+        const { data: createdReport, error: createError } = await withTimeout(supabase
           .from('forum_daily_reports')
           .insert({
             report_date: selectedDate,
@@ -2045,7 +2046,7 @@ export default function ForumPage() {
             },
           })
           .select('id,report_date,company_unit_id,platoon_unit_id,squad_unit_id,report_level,staff_role,parent_report_id,created_by,owner_user_id,status,content,summary_text,whatsapp_text,metadata,created_at,updated_at')
-          .single<DailyReportRow>();
+          .single<DailyReportRow>());
 
         if (createError || !createdReport) {
           if (createError) logSupabaseError('Forum daily report draft create failed', createError);
@@ -2134,7 +2135,7 @@ export default function ForumPage() {
 
       let writeResult: HierarchyWriteResult;
       try {
-        writeResult = await writeWithHierarchyResolution({
+        writeResult = await withTimeout(writeWithHierarchyResolution({
           supabase,
           table: 'forum_daily_reports',
           id: selectedReport.id,
@@ -2149,10 +2150,10 @@ export default function ForumPage() {
             whatsapp_text: updatePayload.whatsapp_text,
           }),
           currentUserId: dbProfile.id,
-        });
+        }));
       } catch (updateError) {
         logSupabaseError('Forum daily report update failed', updateError);
-        setDailyError(updateError instanceof ClosedForumReportError ? updateError.message : 'לא ניתן לשמור את הדיווח כרגע. בדוק הרשאות או נסה שוב.');
+        setDailyError(updateError instanceof ClosedForumReportError ? updateError.message : updateError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן לשמור את הדיווח כרגע. בדוק הרשאות או נסה שוב.');
         recordDailyDraftSave(draftToSave, false);
         return;
       }
@@ -2187,7 +2188,9 @@ export default function ForumPage() {
       }
     } catch (saveError) {
       logSupabaseError('Forum daily report save threw', saveError);
-      setDailyError('לא ניתן לשמור את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
+      setDailyError(saveError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן לשמור את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
+      // A save that timed out may still land: pick up a row it created.
+      if (saveError instanceof SaveTimeoutError) void loadDailyReports(selectedDate);
       recordDailyDraftSave(draftToSave, false);
     } finally {
       dailySaveInFlight.current = false;
@@ -2239,7 +2242,7 @@ export default function ForumPage() {
     }
 
     try {
-      const writeResult = await writeWithHierarchyResolution({
+      const writeResult = await withTimeout(writeWithHierarchyResolution({
         supabase,
         table: 'forum_daily_reports',
         id: selectedReport.id,
@@ -2252,7 +2255,7 @@ export default function ForumPage() {
           status: advanceReportStatus(currentRow ? currentRow.status : selectedReport.status, 'submitted'),
         }),
         currentUserId: dbProfile.id,
-      });
+      }));
 
       if (writeResult.status === 'merged' && writeResult.overriddenFields.length > 0) {
         setDailyError(`הדיווח הוגש, אך חלק מהשדות (${writeResult.overriddenFields.join(', ')}) עודכנו במקביל על ידי מפקד/ת בכיר/ה יותר ולא נשמרו מההגשה שלך — שאר השינויים נשמרו.`);
@@ -2279,7 +2282,7 @@ export default function ForumPage() {
       }
     } catch (submitError) {
       logSupabaseError('Forum daily report submit threw', submitError);
-      setDailyError(submitError instanceof ClosedForumReportError ? submitError.message : 'לא ניתן להגיש את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
+      setDailyError(submitError instanceof ClosedForumReportError ? submitError.message : submitError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן להגיש את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
       recordDailyDraftSave(draftToSubmit, false);
     } finally {
       dailySaveInFlight.current = false;

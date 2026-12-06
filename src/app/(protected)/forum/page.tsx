@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertCircle,
@@ -16,6 +16,7 @@ import {
   Clipboard,
   FileDown,
   FileText,
+  Highlighter,
   HeartPulse,
   ListChecks,
   Lock,
@@ -61,6 +62,7 @@ import { advanceReportStatus } from '@/lib/forum/reportStatus';
 import { forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
+import { diffAddedWords, hasAddedText } from '@/lib/forum/textDiff';
 import {
   canMutateDailyDraft,
   canTransitionDraft,
@@ -566,6 +568,13 @@ export default function ForumPage() {
   const [carryOverSource, setCarryOverSource] = useState<{ scope: string; report: CarryOverSourceRow } | null>(null);
   const [dismissedCarryOverScopes, setDismissedCarryOverScopes] = useState<ReadonlySet<string>>(() => new Set());
   const [acceptedCarryOverScopes, setAcceptedCarryOverScopes] = useState<ReadonlySet<string>>(() => new Set());
+  // "What's new since the previous report" (מ״פ, 06.12.2026): the same slot's
+  // previous submitted/closed report, read for any report shown read-only —
+  // the commander reading a platoon's report included — so the words added
+  // or changed since can be marked. Separate from carryOverSource, which
+  // only loads where the reader may copy into the slot.
+  const [changesBase, setChangesBase] = useState<{ scope: string; report: CarryOverSourceRow } | null>(null);
+  const [showChanges, setShowChanges] = useState(true);
 
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const dbProfile = useMemo(() => toDbProfile(currentUser), [currentUser]);
@@ -1592,6 +1601,55 @@ export default function ForumPage() {
     supabase,
   ]);
   // End carry-over source read
+
+  // Previous report to mark today's changes against. Same query and window as
+  // carry-over, under the reader's own RLS, but for every reader of the slot.
+  useEffect(() => {
+    if (activeTab !== 'daily' || isDailyLoading || isOfflineDaily) return;
+    if (!carryOverOwnerId || !carryOverLevel || !selectedReport) return;
+    const scope = selectedDailyDraftScope;
+    let cancelled = false;
+
+    void (async () => {
+      const { from } = carryOverWindow(selectedDate);
+      let query = supabase
+        .from('forum_daily_reports')
+        .select('id,report_date,status,content')
+        .eq('owner_user_id', carryOverOwnerId)
+        .eq('report_level', carryOverLevel)
+        .in('status', [...CARRY_OVER_SOURCE_STATUSES])
+        .lt('report_date', selectedDate)
+        .gte('report_date', from);
+      if (carryOverStaffRole) query = query.eq('staff_role', carryOverStaffRole);
+      const { data, error: baseError } = await query
+        .order('report_date', { ascending: false })
+        .returns<CarryOverSourceRow[]>();
+
+      if (cancelled) return;
+      if (baseError) {
+        // Best-effort: without a base the report simply shows unmarked.
+        logSupabaseError('Forum changes base load failed', baseError);
+        return;
+      }
+      const base = pickCarryOverSource(data ?? [], selectedDate, carryOverContentKeys);
+      setChangesBase(base ? { scope, report: base } : null);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeTab,
+    carryOverLevel,
+    carryOverOwnerId,
+    carryOverStaffRole,
+    isDailyLoading,
+    isOfflineDaily,
+    selectedDailyDraftScope,
+    selectedDate,
+    selectedReport,
+    supabase,
+  ]);
 
   const applyCarryOverNow = () => {
     if (!pendingCarryOver) return;
@@ -3122,17 +3180,37 @@ export default function ForumPage() {
         }
       : null;
 
-    const renderReadSection = (Icon: LucideIcon, label: string, value: string, wide = false) => (
-      <div key={label} className={`rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-4 ${wide ? 'sm:col-span-2' : ''}`}>
-        <div className="mb-2 flex items-center gap-2">
-          <Icon className="h-4 w-4 shrink-0 text-[var(--brand)]" />
-          <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
+    // The previous report of this slot, when it is not today's own report.
+    const changesBaseContent = isReadView && changesBase?.scope === selectedDailyDraftScope && changesBase.report.id !== selectedReport?.id
+      ? sanitizeReportContent(emptyReportDraft(), changesBase.report.content ?? {})
+      : null;
+    const isMarkingChanges = Boolean(changesBaseContent) && showChanges;
+
+    const renderReadSection = (Icon: LucideIcon, label: string, value: string, wide = false, field?: ReportDraftTextField) => {
+      const text = value.trim();
+      const segments = isMarkingChanges && changesBaseContent && field && text
+        ? diffAddedWords(String(changesBaseContent[field] ?? ''), text)
+        : null;
+      const isNew = Boolean(segments && hasAddedText(segments));
+      return (
+        <div key={label} className={`rounded-2xl border bg-[var(--tactical-glass)] p-4 ${isNew ? 'border-[var(--color-success)]/35' : 'border-[var(--border-subtle)]'} ${wide ? 'sm:col-span-2' : ''}`}>
+          <div className="mb-2 flex items-center gap-2">
+            <Icon className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+            <span className="text-sm font-semibold text-[var(--text-primary)]">{label}</span>
+            {isNew && (
+              <span className="mr-auto rounded-full bg-[var(--color-success)]/12 px-2 py-0.5 text-caption font-bold text-[var(--color-success)]">עודכן</span>
+            )}
+          </div>
+          <p className={`whitespace-pre-wrap text-sm leading-6 ${text ? 'font-semibold text-[var(--text-secondary)]' : 'font-bold text-[var(--command-subtle)]'}`}>
+            {segments
+              ? segments.map((segment, index) => (segment.added
+                ? <mark key={index} className="forum-change rounded-md bg-[var(--color-success)]/15 px-0.5 font-bold text-[var(--color-success)]">{segment.text}</mark>
+                : <Fragment key={index}>{segment.text}</Fragment>))
+              : text || '—'}
+          </p>
         </div>
-        <p className={`whitespace-pre-wrap text-sm leading-6 ${value.trim() ? 'font-semibold text-[var(--text-secondary)]' : 'font-bold text-[var(--command-subtle)]'}`}>
-          {value.trim() || '—'}
-        </p>
-      </div>
-    );
+      );
+    };
 
     const renderReadView = () => {
       if (selectedNode.level === 'staff') {
@@ -3140,8 +3218,8 @@ export default function ForumPage() {
           <div className="tactical-glass-card rounded-3xl p-5">
             <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">דיווח מפל״ג מקצועי</h3>
             <div className="grid gap-3 sm:grid-cols-2">
-              {renderReadSection(User, 'שם', readContent.name)}
-              {renderReadSection(FileText, 'התייחסות/דיווח', readContent.notes, true)}
+              {renderReadSection(User, 'שם', readContent.name, false, 'name')}
+              {renderReadSection(FileText, 'התייחסות/דיווח', readContent.notes, true, 'notes')}
             </div>
           </div>
         );
@@ -3165,13 +3243,13 @@ export default function ForumPage() {
               </div>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide))}
+              {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide, section.key))}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              {renderReadSection(Star, 'דגשי מ״פ', readContent.commander_closing, true)}
+              {renderReadSection(Star, 'דגשי מ״פ', readContent.commander_closing, true, 'commander_closing')}
               {companyReadSections
                 .filter(section => section.key !== 'commander_closing')
-                .map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.key === 'company_summary'))}
+                .map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.key === 'company_summary', section.key))}
             </div>
           </div>
         );
@@ -3194,7 +3272,7 @@ export default function ForumPage() {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide))}
+            {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide, section.key))}
           </div>
         </div>
       );
@@ -3255,6 +3333,24 @@ export default function ForumPage() {
                 העתק מהדוח הקודם
               </GlossyButton>
             )}
+          </div>
+        )}
+
+        {isReadView && changesBaseContent && changesBase && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--color-success)]/25 bg-[var(--color-success)]/8 px-4 py-2.5">
+            <span className="flex items-center gap-2 text-sm font-bold text-[var(--text-primary)]">
+              <Highlighter className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+              {showChanges
+                ? <>מסומן <mark className="forum-change rounded-md bg-[var(--color-success)]/15 px-1 text-[var(--color-success)]">בירוק</mark>: מה שנוסף או השתנה מאז הדוח של {formatSelectedDate(changesBase.report.report_date)}</>
+                : <>אפשר לסמן מה השתנה מאז הדוח של {formatSelectedDate(changesBase.report.report_date)}</>}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowChanges(current => !current)}
+              className="touch-target rounded-xl px-3 py-1.5 text-xs font-bold text-[var(--color-action-on-surface)] transition hover:bg-[var(--surface-muted)]"
+            >
+              {showChanges ? 'הסתר סימון' : 'סמן שינויים'}
+            </button>
           </div>
         )}
 

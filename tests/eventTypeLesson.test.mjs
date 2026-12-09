@@ -27,3 +27,10 @@ test('"שיחה" (talk) everywhere "שיעור" is: the database, the schedule, 
   assert.match(schedule, /talk: 'border-\[var\(--color-warning\)\]/, 'it has its own colour');
   assert.match(readFileSync('src/app/(protected)/dashboard/page.tsx', 'utf8'), /\{ value: 'talk', label: 'שיחה' \}/);
 });
+
+test('the tracking filter offers every preset category, "שיעור" included, even before an item uses it', () => {
+  const page = readFileSync('src/app/(protected)/tracking/page.tsx', 'utf8');
+  const memo = page.slice(page.indexOf('const availableCategories = useMemo'), page.indexOf('const visibleItems = useMemo'));
+  assert.match(memo, /return \[\.\.\.itemCategories, \.\.\.extra\];/);
+  assert.match(memo, /filter\(category => !itemCategories\.includes\(category\)\)/, 'values outside the preset still show, once');
+});

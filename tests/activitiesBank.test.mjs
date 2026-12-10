@@ -39,7 +39,7 @@ test('anyone reads and adds as themselves; only the adder or a commander edits o
 test('the page checks that an edit or a delete really happened', () => {
   assert.match(bank, /\.update\(fields\)\s*\.eq\('id', editing\.id\)\s*\.select\('id'\);/);
   assert.match(bank, /\.delete\(\)\s*\.eq\('id', pendingDelete\.id\)\s*\.select\('id'\);/);
-  assert.equal((bank.match(/didRowsUpdate\(rows\)/g) ?? []).length, 2);
+  assert.equal((bank.match(/didRowsUpdate\(rows\)/g) ?? []).length, 3, 'edit, delete, and removing a file');
 });
 
 test('three activities to start with: a get-to-know, Kim\'s game and an equipment check', () => {

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import {
   ACTIVITY_FILE_ACCEPT,
   MAX_ACTIVITY_FILE_BYTES,
+  MAX_SLIDES_BYTES,
   activityFilePath,
   activityFileProblem,
   activityFileType,
@@ -16,6 +17,8 @@ import {
 
 const sql = readFileSync('supabase/migrations/056_activity_files.sql', 'utf8');
 const bank = readFileSync('src/components/activities/ActivitiesBank.tsx', 'utf8');
+const limits = readFileSync('supabase/migrations/057_activity_file_size_limits.sql', 'utf8');
+const MB = 1024 * 1024;
 
 test('Office files are recognised by extension, whatever type the phone reports', () => {
   assert.equal(activityFileType('מערך חינוך.PDF').kind, 'pdf');
@@ -35,15 +38,34 @@ test('every type the page uploads is one the bucket accepts', () => {
   for (const name of ['a.pdf', 'a.doc', 'a.docx', 'a.ppt', 'a.pptx', 'a.xls', 'a.xlsx', 'a.jpg', 'a.png']) {
     assert.ok(allowed.includes(activityFileType(name).mime), name);
   }
-  assert.match(sql, /'activity-files', 'activity-files', false, 52428800,/, 'private, 50 MB');
-  assert.equal(MAX_ACTIVITY_FILE_BYTES, 52428800);
+  assert.match(sql, /'activity-files', 'activity-files', false, 52428800,/, 'created private');
 });
 
-test('a picked file is refused with a reason: wrong type, empty, over 50 MB', () => {
+test('a picked file is refused with a reason: wrong type, empty, too heavy', () => {
   assert.equal(activityFileProblem({ name: 'מערך.pdf', size: 1000 }), null);
   assert.match(activityFileProblem({ name: 'a.zip', size: 1000 }), /PDF, Word, PowerPoint/);
   assert.match(activityFileProblem({ name: 'a.pdf', size: 0 }), /ריק/);
-  assert.match(activityFileProblem({ name: 'a.pptx', size: MAX_ACTIVITY_FILE_BYTES + 1 }), /50MB/);
+  assert.equal(activityFileProblem({ name: 'a.pdf', size: 20 * MB }), null, 'exactly 20 MB goes in');
+  assert.match(activityFileProblem({ name: 'a.pdf', size: 20 * MB + 1 }), /כבד מדי .*מותר עד 20MB/);
+  assert.match(activityFileProblem({ name: 'a.docx', size: 25 * MB }), /שמור אותו כ־PDF/);
+});
+
+test('a deck over 10 MB is sent back with "save it as PDF" (מ״פ, 10.12.2026)', () => {
+  assert.equal(MAX_ACTIVITY_FILE_BYTES, 20 * MB);
+  assert.equal(MAX_SLIDES_BYTES, 10 * MB);
+  assert.equal(activityFileProblem({ name: 'מצגת.pptx', size: 10 * MB }), null);
+  const heavy = activityFileProblem({ name: 'מצגת.pptx', size: 14 * MB });
+  assert.match(heavy, /^המצגת "מצגת\.pptx" כבדה מדי \(14 MB, מותר עד 10MB\)/);
+  assert.match(heavy, /שמור אותה כ־PDF והעלה את ה־PDF/);
+  assert.match(heavy, /קובץ ← שמירה בשם ← PDF/);
+  assert.match(activityFileProblem({ name: 'ישן.ppt', size: 11 * MB }), /המצגת/);
+  // The database holds the same lines for anything that skips the page.
+  assert.match(limits, /set file_size_limit = 20971520\s+where id = 'activity-files'/);
+  assert.match(limits, /check \(size_bytes between 1 and 20971520\)/);
+  assert.match(limits, /'application\/vnd\.ms-powerpoint',\s+'application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation'\s+\)\s+or size_bytes <= 10485760/);
+  // The reason shows under the picker, not at the top of a scrolled form.
+  assert.match(bank, /setFileProblem\(problems\.length \? \[\.\.\.new Set\(problems\)\]\.join\('\\n'\) : null\);/);
+  assert.match(bank, /מצגת עד 10MB/);
 });
 
 test('the bytes go in the activity\'s folder under a random name; the Hebrew name stays in the list', () => {

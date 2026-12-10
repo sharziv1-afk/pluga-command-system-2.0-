@@ -2,14 +2,23 @@
 
 /**
  * Files in the activities bank (migration 056): a PDF, a Word document, a
- * PowerPoint deck, a spreadsheet or a picture, up to 50 MB, stored in the
- * private "activity-files" bucket under the activity's own folder.
+ * PowerPoint deck, a spreadsheet or a picture, stored in the private
+ * "activity-files" bucket under the activity's own folder.
+ *
+ * Size (מ״פ, 10.12.2026, migration 057): the free Supabase plan holds 1 GB
+ * of files and 5 GB of downloads a month for the whole site, so a file is at
+ * most 20 MB, and a PowerPoint deck at most 10 MB — a deck is usually several
+ * times heavier than the same deck saved as PDF, so a heavy one is sent back
+ * with "save it as PDF".
  */
 
 export const ACTIVITY_FILES_BUCKET = 'activity-files';
 
-/** The bucket's own limit (file_size_limit in migration 056). */
-export const MAX_ACTIVITY_FILE_BYTES = 50 * 1024 * 1024;
+/** The bucket's own limit (file_size_limit, migration 057). */
+export const MAX_ACTIVITY_FILE_BYTES = 20 * 1024 * 1024;
+
+/** A PowerPoint deck's limit (activity_files_slides_size, migration 057). */
+export const MAX_SLIDES_BYTES = 10 * 1024 * 1024;
 
 /** Enough for a lesson plan with its handouts; keeps one card sane. */
 export const MAX_FILES_PER_ACTIVITY = 10;
@@ -55,9 +64,15 @@ export function kindFromMime(mime: string): ActivityFileKind {
 
 /** Why a picked file cannot go in, or null when it can. */
 export function activityFileProblem(file: { name: string; size: number }): string | null {
-  if (!activityFileType(file.name)) return `"${file.name}": אפשר לצרף PDF, Word, PowerPoint, Excel או תמונה.`;
+  const type = activityFileType(file.name);
+  if (!type) return `"${file.name}": אפשר לצרף PDF, Word, PowerPoint, Excel או תמונה.`;
   if (file.size <= 0) return `"${file.name}" ריק.`;
-  if (file.size > MAX_ACTIVITY_FILE_BYTES) return `"${file.name}" גדול מ־50MB.`;
+  if (type.kind === 'slides' && file.size > MAX_SLIDES_BYTES) {
+    return `המצגת "${file.name}" כבדה מדי (${fileSizeLabel(file.size)}, מותר עד 10MB). שמור אותה כ־PDF והעלה את ה־PDF: ב־PowerPoint, קובץ ← שמירה בשם ← PDF. ה־PDF בדרך כלל קל בהרבה.`;
+  }
+  if (file.size > MAX_ACTIVITY_FILE_BYTES) {
+    return `"${file.name}" כבד מדי (${fileSizeLabel(file.size)}, מותר עד 20MB).${type.kind === 'pdf' ? ' אפשר לכווץ אותו ב־PowerPoint או ב־Word בשמירה מחדש כ־PDF בגודל מינימלי.' : ' אפשר לשמור אותו כ־PDF ולהעלות את ה־PDF.'}`;
+  }
   return null;
 }
 

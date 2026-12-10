@@ -141,6 +141,8 @@ export function ActivitiesBank() {
   const [newFiles, setNewFiles] = useState<File[]>([]);
   const [removedFileIds, setRemovedFileIds] = useState<string[]>([]);
   const [saveStep, setSaveStep] = useState<string | null>(null);
+  // Why a picked file was refused — shown under the picker, where the eye is.
+  const [fileProblem, setFileProblem] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -187,6 +189,7 @@ export function ActivitiesBank() {
     setForm(emptyForm);
     setNewFiles([]);
     setRemovedFileIds([]);
+    setFileProblem(null);
     setFormError(null);
     setSuccess(null);
     setIsFormOpen(true);
@@ -204,6 +207,7 @@ export function ActivitiesBank() {
     });
     setNewFiles([]);
     setRemovedFileIds([]);
+    setFileProblem(null);
     setFormError(null);
     setSuccess(null);
     setSelected(null);
@@ -365,7 +369,7 @@ export function ActivitiesBank() {
       else accepted.push(file);
     }
     setNewFiles(current => [...current, ...accepted]);
-    setFormError(problems.length ? [...new Set(problems)].join(' ') : null);
+    setFileProblem(problems.length ? [...new Set(problems)].join('\n') : null);
   };
 
   const downloadFile = async (file: ActivityFile) => {
@@ -734,7 +738,7 @@ export function ActivitiesBank() {
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-meta font-bold text-[var(--text-primary)]">קבצים מצורפים</span>
-              <span className="text-caption font-semibold text-[var(--text-muted-accessible)]">PDF, Word, PowerPoint, Excel או תמונה · עד 50MB</span>
+              <span className="text-caption font-semibold text-[var(--text-muted-accessible)]">PDF, Word, Excel או תמונה עד 20MB · מצגת עד 10MB</span>
             </div>
             <input
               ref={fileInputRef}
@@ -786,6 +790,9 @@ export function ActivitiesBank() {
               <Upload className="h-4 w-4" />
               צרף קובץ
             </button>
+            {fileProblem && (
+              <div role="alert" className="whitespace-pre-line rounded-2xl border border-[var(--color-warning)]/30 bg-[var(--color-warning)]/10 px-4 py-3 text-sm font-bold leading-relaxed text-[var(--text-primary)]">{fileProblem}</div>
+            )}
             {saveStep && <p role="status" className="text-xs font-bold text-[var(--color-action-on-surface)]">{saveStep}</p>}
           </div>
         </form>

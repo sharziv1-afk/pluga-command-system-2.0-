@@ -52,7 +52,9 @@ export type AuditActionType =
   | 'mentoring_entry_deleted'
   | 'activity_created'
   | 'activity_updated'
-  | 'activity_deleted';
+  | 'activity_deleted'
+  | 'activity_file_added'
+  | 'activity_file_removed';
 
 export interface CreateAuditLogParams {
   userId: string;

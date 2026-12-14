@@ -19,7 +19,16 @@
 // the JPEG pages are packed into a PDF here, with no PDF library.
 
 export type ForumPdfRow = { label: string; sublabel?: string; cells: string[] };
-export type ForumPdfBox = { title: string; body: string };
+export type ForumPdfBox = {
+  title: string;
+  body: string;
+  /** On the extra page: the section it is listed under ("מפל״ג", "מ״פ",
+   * "מחלקה 2"…). The page is ordered by section, each under its heading. */
+  group?: string;
+};
+
+/** The extra-page section of the company commander's own texts. */
+export const COMPANY_GROUP = 'מ״פ';
 export type ForumPdfModel = {
   /** For the share sheet and the file, e.g. "פורום מוביל — 28.11.2026". */
   title: string;
@@ -135,7 +144,7 @@ export type FittedText = {
 export const COLUMN_GAP = 12;
 
 /** The "נוסף מהפורום" page: two columns, small text. */
-export const EXTRAS = { bodySize: 8, titleSize: 10, columnGap: 18, sectionGap: 8 } as const;
+export const EXTRAS = { bodySize: 8, titleSize: 10, columnGap: 18, sectionGap: 8, headingSize: 11, headingHeight: 17 } as const;
 
 /**
  * The largest body size at which `text` fits the box, in one column or — in
@@ -256,7 +265,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
   };
 
   // A cell or box body: its text when there is any, writing lines when not.
-  const body = (value: string, boxLeft: number, boxRight: number, top: number, boxBottom: number, overflowTitle: string, maxColumns = 1) => {
+  const body = (value: string, boxLeft: number, boxRight: number, top: number, boxBottom: number, overflowTitle: string, overflowGroup: string, maxColumns = 1) => {
     const innerLeft = boxLeft + L.cellPadding;
     const innerRight = boxRight - L.cellPadding;
     if (!hasText(value)) {
@@ -271,7 +280,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       const x = innerRight - column * (fitted.columnWidth + COLUMN_GAP);
       if (textLine) text(textLine, x, y - fitted.lineHeight * 0.22, fitted.size);
     });
-    if (fitted.overflow) overflow.push({ title: overflowTitle, body: value.trim() });
+    if (fitted.overflow) overflow.push({ group: overflowGroup, title: overflowTitle, body: value.trim() });
   };
 
   // The framework table: a header row and the given rows, from `top` to `tableBottom`.
@@ -307,13 +316,13 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       if (row.sublabel) text(row.sublabel, centre, labelY + 14, 9, false, COLORS.muted, 'center');
       row.cells.forEach((cell, columnIndex) => {
         const cellRight = columnRight(columnIndex);
-        body(cell ?? '', cellRight - fieldWidth, cellRight, rowTop + 2, rowBottom, `${row.label} · ${model.columns[columnIndex]}`);
+        body(cell ?? '', cellRight - fieldWidth, cellRight, rowTop + 2, rowBottom, model.columns[columnIndex], row.label);
       });
     });
   };
 
   // A row of boxes side by side (first on the right), each titled.
-  const boxes = (items: ForumPdfBox[], top: number, boxesBottom: number) => {
+  const boxes = (items: ForumPdfBox[], top: number, boxesBottom: number, group: string) => {
     const boxWidth = width / Math.max(items.length, 1);
     ops.push({ kind: 'rect', x: left, y: top, w: width, h: boxesBottom - top, stroke: COLORS.frame, lineWidth: 1.6 });
     items.forEach((item, index) => {
@@ -323,7 +332,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       text(item.title, boxRight - 10, top + 20, L.boxTitleSize, true);
       // A box is wide: a long list runs in columns side by side, small
       // (the iPad zooms — מ״פ, 28.11.2026), rather than one long thin column.
-      body(item.body, boxLeft + 6, boxRight - 6, top + 26, boxesBottom, item.title, boxWidth > 300 ? 3 : 2);
+      body(item.body, boxLeft + 6, boxRight - 6, top + 26, boxesBottom, item.title, group, boxWidth > 300 ? 3 : 2);
     });
   };
 
@@ -333,8 +342,8 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
   table([model.staffRow], L.tableTop, staffTableBottom);
   const staffBoxesTop = staffTableBottom + L.sectionGap + 6;
   const staffBoxesBottom = staffBoxesTop + 128;
-  boxes(model.staffBoxes, staffBoxesTop, staffBoxesBottom);
-  boxes(model.commanderBoxes, staffBoxesBottom + L.sectionGap + 6, bottom);
+  boxes(model.staffBoxes, staffBoxesTop, staffBoxesBottom, model.staffRow.label);
+  boxes(model.commanderBoxes, staffBoxesBottom + L.sectionGap + 6, bottom, COMPANY_GROUP);
 
   // 2. The platoons.
   startPage('פורום מוביל');
@@ -343,7 +352,19 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
   // 3. Everything else with text, in two columns side by side, small (the
   // iPad zooms — מ״פ, 28.11.2026): the right column first, then the left,
   // then a new page.
-  const extras = [...overflow, ...model.extras.filter((extra) => hasText(extra.body))];
+  // By section (מ״פ, 15.12.2026: "it gets messy"): it used to list every
+  // cut-off cell of every platoon first and only then each platoon's
+  // logistics and next actions, so one platoon was scattered over the page.
+  // Now each section — מפל״ג, מ״פ, then the platoons in order — is together
+  // under its own heading, in the order the template's pages have them.
+  const groupOrder = [model.staffRow.label, COMPANY_GROUP, ...model.platoonRows.map((row) => row.label)];
+  const written = [...overflow, ...model.extras.filter((extra) => hasText(extra.body))];
+  for (const extra of written) if (extra.group && !groupOrder.includes(extra.group)) groupOrder.push(extra.group);
+  const rank = (group?: string) => (group ? groupOrder.indexOf(group) : groupOrder.length);
+  const extras = written
+    .map((extra, index) => ({ extra, index }))
+    .sort((a, b) => rank(a.extra.group) - rank(b.extra.group) || a.index - b.index)
+    .map(({ extra }) => extra);
   if (extras.length > 0) {
     const size = EXTRAS.bodySize;
     const lineHeight = size * 1.35;
@@ -356,6 +377,12 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       column = 0;
       y = L.tableTop;
     };
+    let group: string | undefined;
+    const heading = (label: string) => {
+      ops.push({ kind: 'rect', x: columnRight() - columnWidth, y, w: columnWidth, h: EXTRAS.headingHeight, fill: COLORS.header, stroke: COLORS.frame, lineWidth: 0.8, radius: 3 });
+      text(label, columnRight() - 6, y + EXTRAS.headingHeight - 5, EXTRAS.headingSize, true);
+      y += EXTRAS.headingHeight + 4;
+    };
     const nextColumn = () => {
       if (column === 0) {
         column = 1;
@@ -363,12 +390,28 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       } else {
         startExtras();
       }
+      // A section that runs on says whose it is at the top of the new column.
+      if (group) heading(`${group} (המשך)`);
     };
     startExtras();
     for (const extra of extras) {
       const lines = wrapText(extra.body.trim(), columnWidth - 8, size, false, measure);
-      // A title never sits alone at the bottom of a column.
-      if (y + EXTRAS.titleSize + 6 + lineHeight * Math.min(lines.length, 2) > bottom) nextColumn();
+      if (!extra.group && group) {
+        group = undefined;
+        y += EXTRAS.sectionGap;
+      }
+      const opensGroup = Boolean(extra.group) && extra.group !== group;
+      const headingSpace = opensGroup ? EXTRAS.headingHeight + 4 + EXTRAS.sectionGap : 0;
+      // A heading or a title never sits alone at the bottom of a column.
+      if (y + headingSpace + EXTRAS.titleSize + 6 + lineHeight * Math.min(lines.length, 2) > bottom) {
+        if (opensGroup) group = undefined;
+        nextColumn();
+      }
+      if (opensGroup) {
+        if (y > L.tableTop) y += EXTRAS.sectionGap;
+        group = extra.group;
+        heading(extra.group!);
+      }
       y += EXTRAS.titleSize + 2;
       text(extra.title, columnRight(), y, EXTRAS.titleSize, true);
       line(columnRight() - columnWidth, y + 4, columnRight(), y + 4, COLORS.rule, 0.8);

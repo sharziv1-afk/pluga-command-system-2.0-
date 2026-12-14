@@ -62,7 +62,7 @@ import type { CompanyReportInput, CompanyReportPlatoon } from '@/lib/forum/compa
 import { advanceReportStatus } from '@/lib/forum/reportStatus';
 import { currentForumDay } from '@/lib/forum/forumDay';
 import { clearDraftBackup, pruneDraftBackups, readDraftBackup, shouldRestoreDraftBackup, writeDraftBackup } from '@/lib/forum/draftBackup';
-import { forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
+import { COMPANY_GROUP, forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
 import { diffAddedWords, hasAddedText } from '@/lib/forum/textDiff';
@@ -1239,7 +1239,7 @@ export default function ForumPage() {
         : undefined;
       extraFields.forEach(([key, title]) => {
         const body = textOf(content[key]);
-        if (body) extras.push({ title: `${label} · ${title}`, body });
+        if (body) extras.push({ group: label, title, body });
       });
       return { label, sublabel: manpower, cells: columnFields.map(([key]) => textOf(content[key])) };
     };
@@ -1276,7 +1276,7 @@ export default function ForumPage() {
       ['parallel_schedule', 'לו״ז מקביל'],
     ] as const).forEach(([key, title]) => {
       const body = textOf(companyContent?.[key]);
-      if (body) extras.push({ title, body });
+      if (body) extras.push({ group: COMPANY_GROUP, title, body });
     });
 
     const [year, month, day] = selectedDate.split('-');

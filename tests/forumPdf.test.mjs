@@ -118,10 +118,11 @@ test('a written cell gets the text and no writing lines; an empty one keeps its 
 });
 
 test('what the template has no place for goes on an extra page — only if written', () => {
-  const pages = layoutForumPdf(model({ extras: [{ title: 'מחלקה 2 · לוגיסטיקה', body: 'חסרים 3 מימיות' }, { title: 'לו״ז מקביל', body: '   ' }] }), measure);
+  const pages = layoutForumPdf(model({ extras: [{ group: 'מחלקה 2', title: 'לוגיסטיקה', body: 'חסרים 3 מימיות' }, { group: 'מ״פ', title: 'לו״ז מקביל', body: '   ' }] }), measure);
   assert.equal(pages.length, 3);
   assert.ok(texts(pages[2]).includes('נוסף מהפורום'));
-  assert.ok(texts(pages[2]).includes('מחלקה 2 · לוגיסטיקה'));
+  assert.ok(texts(pages[2]).includes('מחלקה 2'), 'the section heading');
+  assert.ok(texts(pages[2]).includes('לוגיסטיקה'));
   assert.ok(!texts(pages[2]).includes('לו״ז מקביל'), 'an empty extra is dropped');
 });
 
@@ -131,7 +132,45 @@ test('a cell too long even at the smallest size is cut, and its full text contin
   const pages = layoutForumPdf(model({ platoonRows: [{ label: 'מחלקה 3', cells }] }), measure);
   assert.equal(pages.length >= 3, true);
   assert.ok(texts(pages[1]).some((t) => t.endsWith('…')));
-  assert.ok(texts(pages[2]).includes('מחלקה 3 · רפואה'));
+  const extra = texts(pages[2]);
+  assert.ok(extra.indexOf('מחלקה 3') >= 0 && extra.indexOf('מחלקה 3') < extra.indexOf('רפואה'), 'under its platoon heading');
+});
+
+// מ״פ, 15.12.2026: the extra page listed every platoon's cut-off cells first
+// and their logistics / next actions after, so one platoon was scattered.
+test('the extra page is ordered by section: מפל״ג, מ״פ, then each platoon together', () => {
+  const long = 'חובש '.repeat(500);
+  const rows = [1, 2, 3, 4].map((n) => ({ label: `מחלקה ${n}`, cells: empty() }));
+  rows[1].cells[3] = long; // מחלקה 2 · רפואה is cut off
+  rows[0].cells[5] = long; // מחלקה 1 · משמעת is cut off
+  const pages = layoutForumPdf(model({
+    platoonRows: rows,
+    extras: [
+      { group: 'מחלקה 1', title: 'לוגיסטיקה', body: 'מימיות' },
+      { group: 'מחלקה 2', title: 'לוגיסטיקה', body: 'אפודים' },
+      { group: 'מחלקה 2', title: 'פעולות להמשך', body: 'מסדר' },
+      { group: 'מ״פ', title: 'לו״ז פלוגתי למחר', body: 'מטווח' },
+    ],
+  }), measure);
+  const all = pages.slice(2).flatMap((page) => texts(page));
+  const at = (text, from = 0) => all.indexOf(text, from);
+  const company = at('מ״פ');
+  const one = at('מחלקה 1');
+  const two = at('מחלקה 2');
+  assert.ok(company >= 0 && company < one && one < two, 'מ״פ, then מחלקה 1, then מחלקה 2');
+  // Everything of מחלקה 1 sits between its heading and מחלקה 2's.
+  assert.ok(at('משמעת', one) < two && at('מימיות', one) < two);
+  // מחלקה 2: its cut-off רפואה and its own extras, after its heading.
+  assert.ok(at('רפואה', two) > two && at('אפודים', two) > two && at('מסדר', two) > two);
+  assert.ok(at('לו״ז פלוגתי למחר') > company && at('לו״ז פלוגתי למחר') < one);
+});
+
+test('a section that runs into the next column says whose it is', () => {
+  const extras = Array.from({ length: 8 }, (_, i) => ({ group: 'מחלקה 3', title: `סעיף ${i + 1}`, body: 'טקסט '.repeat(120) }));
+  const pages = layoutForumPdf(model({ extras }), measure);
+  const all = pages.slice(2).flatMap((page) => texts(page));
+  assert.equal(all.filter((t) => t === 'מחלקה 3').length, 1);
+  assert.ok(all.includes('מחלקה 3 (המשך)'));
 });
 
 test('the camouflage is the same every time, and the emblem is drawn only when asked', () => {
@@ -180,6 +219,8 @@ test('the forum page fills the template from the reports, and the phone gets the
   assert.match(page, /\{ title: 'דגשים שלי', body: textOf\(companyContent\?\.commander_closing\) \}/);
   for (const title of ['חופ״ל', 'רס״פ', 'משה״ד', 'סמ״פ']) assert.ok(page.includes(`, '${title}'],`), title);
   assert.match(page, /if \(body\) extras\.push/, 'extras only when written');
+  assert.match(page, /extras\.push\(\{ group: label, title, body \}\)/, 'a platoon\'s extras under its own section');
+  assert.match(page, /extras\.push\(\{ group: COMPANY_GROUP, title, body \}\)/);
   assert.match(page, /const \{ byNumber: platoonByNumber, unidentified \} = assignPlatoonReports\(dailyReports, platoons\);/);
   assert.equal((page.match(/\{pdfButtons\('slate'\)\}/g) ?? []).length, 2, 'next to both WhatsApp buttons');
   assert.match(page, /await import\('@\/lib\/forum\/pdfRender'\)/);

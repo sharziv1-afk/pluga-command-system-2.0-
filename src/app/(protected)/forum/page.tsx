@@ -96,6 +96,8 @@ const reportLevelLabels: Record<ReportLevel, string> = {
   staff: 'מפל״ג',
 };
 type ReportStatus = 'draft' | 'in_progress' | 'submitted' | 'closed';
+// Why a save or submit stopped before it reached the server (audit log).
+type DailySaveBlockReason = 'save_in_flight' | 'scope_mismatch' | 'node_unavailable' | 'no_owner_mapping';
 type StaffRole = 'medic' | 'assistant_commander' | 'logistics_nco' | 'deputy_commander';
 
 
@@ -544,6 +546,10 @@ export default function ForumPage() {
   const reportDraftBaseline = useRef(reportDraft);
   const hydratedDailyDraftScope = useRef<string | null>(null);
   const dailySaveInFlight = useRef(false);
+  // When the user last pressed שמור / הגש: the next message scrolls into view
+  // next to the buttons (not on page load, e.g. the restored-text notice).
+  const dailyFeedbackRequestedAt = useRef(0);
+  const reportActionFeedbackRef = useRef<HTMLDivElement>(null);
   const [isDailyLoading, setIsDailyLoading] = useState(false);
   const [isDailySaving, setIsDailySaving] = useState(false);
   const [reportPendingDelete, setReportPendingDelete] = useState<DailyReportRow | null>(null);
@@ -1816,6 +1822,18 @@ export default function ForumPage() {
     setSelectedNodeId(dailyNodes[0]?.id ?? 'own-report');
   }, [dailyNodes, selectedNodeId]);
 
+  // After שמור / הגש, bring the outcome next to the buttons into view.
+  useEffect(() => {
+    if (!dailyError && !dailySuccess) return;
+    if (Date.now() - dailyFeedbackRequestedAt.current > 30_000) return;
+    dailyFeedbackRequestedAt.current = 0;
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    reportActionFeedbackRef.current?.scrollIntoView({
+      block: 'nearest',
+      behavior: prefersReducedMotion ? 'auto' : 'smooth',
+    });
+  }, [dailyError, dailySuccess]);
+
   const handleCreatePost = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setFormError(null);
@@ -2075,16 +2093,64 @@ export default function ForumPage() {
   // submit: the day's report has no row yet (it opened filled from the
   // previous report, "העתק מאתמול") and the user pressed "הגש" — create it
   // already submitted, in one step, instead of making them save first.
-  const saveSelectedReport = async (options: { submit?: boolean } = {}) => {
-    if (!dbProfile || dailySaveInFlight.current) return;
+  // מחלקה 2, 14.12.2026: "שמור" did nothing on an iPhone — for 20 minutes no
+  // save request left the phone, while the rest of the page kept talking to
+  // the server. A save stopped by one of the checks below showed its reason
+  // only at the top of the page, far above the buttons at the bottom of a long
+  // form, and one check stopped without a word. Every stop now says why next
+  // to the buttons, and is recorded in the audit log so the next report can be
+  // traced to the check that fired.
+  const blockDailySave = (reason: DailySaveBlockReason, message: string) => {
+    setDailyError(message);
+    if (!dbProfile) return;
+    void createAuditLog(supabase, {
+      userId: dbProfile.id,
+      userName: dbProfile.name,
+      userRole: dbProfile.role,
+      actionType: 'forum_daily_report_save_blocked',
+      entityType: 'forum_daily_report',
+      entityId: selectedReport?.id ?? dbProfile.id,
+      previousValue: null,
+      newValue: {
+        reason,
+        report_date: selectedDate,
+        node_id: selectedNodeId,
+        node_level: selectedNode?.level ?? null,
+        has_report: Boolean(selectedReport),
+        hydrated_scope: hydratedDailyDraftScope.current,
+        selected_scope: selectedDailyDraftScope,
+      },
+    });
+  };
+
+  // Runs before any save or submit leaves the page. Returns false (with the
+  // reason shown by the buttons) when it must not go ahead.
+  const checkDailySaveAllowed = () => {
+    dailyFeedbackRequestedAt.current = Date.now();
+    if (!dbProfile) {
+      setDailyError('הפרופיל שלך עוד נטען. חכה כמה שניות ונסה שוב.');
+      return false;
+    }
+    if (dailySaveInFlight.current) {
+      blockDailySave('save_in_flight', 'שמירה קודמת עוד לא הסתיימה. חכה כמה שניות ונסה שוב.');
+      return false;
+    }
     if (!selectedNode || selectedNode.level === 'whatsapp' || !canMutateDailyDraft({
       selectedNodeExists: Boolean(selectedNode),
       hydratedScope: hydratedDailyDraftScope.current,
       selectedScope: selectedDailyDraftScope,
     })) {
-      setDailyError(selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage);
-      return;
+      blockDailySave(
+        selectedNode ? 'scope_mismatch' : 'node_unavailable',
+        selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage,
+      );
+      return false;
     }
+    return true;
+  };
+
+  const saveSelectedReport = async (options: { submit?: boolean } = {}) => {
+    if (!checkDailySaveAllowed() || !dbProfile || !selectedNode || selectedNode.level === 'whatsapp') return;
 
     dailySaveInFlight.current = true;
     setIsDailySaving(true);
@@ -2095,7 +2161,7 @@ export default function ForumPage() {
     try {
       if (!selectedReport) {
         if (!canUseDraftFormForSelectedNode) {
-          setDailyError('נדרש שיוך משתמש לפני פתיחת דוח לגורם הזה.');
+          blockDailySave('no_owner_mapping', 'נדרש שיוך משתמש לפני פתיחת דוח לגורם הזה.');
           recordDailyDraftSave(draftToSave, false);
           return;
         }
@@ -2304,15 +2370,7 @@ export default function ForumPage() {
   };
 
   const submitSelectedReport = async () => {
-    if (!dbProfile || dailySaveInFlight.current) return;
-    if (!selectedNode || selectedNode.level === 'whatsapp' || !canMutateDailyDraft({
-      selectedNodeExists: Boolean(selectedNode),
-      hydratedScope: hydratedDailyDraftScope.current,
-      selectedScope: selectedDailyDraftScope,
-    })) {
-      setDailyError(selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage);
-      return;
-    }
+    if (!checkDailySaveAllowed() || !dbProfile || !selectedNode || selectedNode.level === 'whatsapp') return;
     // מחלקה 2, 09-14.12.2026: the form opens filled from the previous report,
     // and one tap on "הגש" sent that report up again word for word — three
     // times, the last one deleted half a minute later. Ask before submitting
@@ -3653,6 +3711,20 @@ export default function ForumPage() {
             per thing to do, shown only when it applies — no disabled
             look-alikes — and nothing that wipes a report sits next to "הגש".
             The reset-report button is gone; deleting stays apart, under פעולות מתקדמות. */}
+        {/* The message of the last action, right by the buttons: on a phone
+            the banner at the top of the page is a long scroll away. */}
+        {(dailyError || dailySuccess) && (
+          <div
+            ref={reportActionFeedbackRef}
+            role={dailyError ? 'alert' : 'status'}
+            className={dailyError
+              ? 'flex items-start gap-3 rounded-2xl border border-[var(--color-danger)]/25 bg-[var(--color-danger)]/10 px-4 py-3 text-sm font-bold text-[var(--color-danger)]'
+              : 'rounded-2xl border border-[var(--color-success)]/25 bg-[var(--color-success)]/10 px-4 py-3 text-sm font-bold text-[var(--color-success)]'}
+          >
+            {dailyError && <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />}
+            <span>{dailyError ?? dailySuccess}</span>
+          </div>
+        )}
         <div className="tactical-glass-card flex flex-wrap items-center gap-2 rounded-3xl p-4">
             {selectedReport?.status === 'closed' && (
               <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--tactical-glass)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)]">

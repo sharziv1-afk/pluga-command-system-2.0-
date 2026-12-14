@@ -35,6 +35,7 @@ export type AuditActionType =
   | 'forum_daily_report_reset'
   | 'forum_daily_report_deleted'
   | 'forum_daily_report_carried_forward'
+  | 'forum_daily_report_save_blocked'
   | 'forum_company_report_generated'
   | 'forum_company_report_saved'
   | 'forum_daily_forum_published'

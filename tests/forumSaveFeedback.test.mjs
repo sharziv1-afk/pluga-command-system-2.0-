@@ -49,9 +49,9 @@ test('the outcome of שמור / הגש shows next to the buttons and scrolls int
   assert.ok(feedback > 0 && feedback < actions, 'the message sits right above the action buttons');
   assert.match(forum.slice(feedback, actions), /\{dailyError \?\? dailySuccess\}/);
 
-  assert.match(between('const checkDailySaveAllowed', 'const saveSelectedReport'), /dailyFeedbackRequestedAt\.current = Date\.now\(\);/);
+  assert.match(between('const checkDailySaveAllowed', 'const saveSelectedReport'), /dailyFeedbackRequested\.current = true;/);
   const effect = between('// After שמור / הגש, bring the outcome', 'const handleCreatePost');
-  assert.match(effect, /Date\.now\(\) - dailyFeedbackRequestedAt\.current > 30_000\) return;/, 'never on page load');
+  assert.match(effect, /if \(!dailyFeedbackRequested\.current \|\| \(!dailyError && !dailySuccess\)\) return;/, 'never on page load');
   assert.match(effect, /reportActionFeedbackRef\.current\?\.scrollIntoView\(/);
   assert.match(effect, /\[dailyError, dailySuccess\]/);
 });

@@ -548,7 +548,7 @@ export default function ForumPage() {
   const dailySaveInFlight = useRef(false);
   // When the user last pressed שמור / הגש: the next message scrolls into view
   // next to the buttons (not on page load, e.g. the restored-text notice).
-  const dailyFeedbackRequestedAt = useRef(0);
+  const dailyFeedbackRequested = useRef(false);
   const reportActionFeedbackRef = useRef<HTMLDivElement>(null);
   const [isDailyLoading, setIsDailyLoading] = useState(false);
   const [isDailySaving, setIsDailySaving] = useState(false);
@@ -1824,9 +1824,8 @@ export default function ForumPage() {
 
   // After שמור / הגש, bring the outcome next to the buttons into view.
   useEffect(() => {
-    if (!dailyError && !dailySuccess) return;
-    if (Date.now() - dailyFeedbackRequestedAt.current > 30_000) return;
-    dailyFeedbackRequestedAt.current = 0;
+    if (!dailyFeedbackRequested.current || (!dailyError && !dailySuccess)) return;
+    dailyFeedbackRequested.current = false;
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     reportActionFeedbackRef.current?.scrollIntoView({
       block: 'nearest',
@@ -2126,7 +2125,7 @@ export default function ForumPage() {
   // Runs before any save or submit leaves the page. Returns false (with the
   // reason shown by the buttons) when it must not go ahead.
   const checkDailySaveAllowed = () => {
-    dailyFeedbackRequestedAt.current = Date.now();
+    dailyFeedbackRequested.current = true;
     if (!dbProfile) {
       setDailyError('הפרופיל שלך עוד נטען. חכה כמה שניות ונסה שוב.');
       return false;

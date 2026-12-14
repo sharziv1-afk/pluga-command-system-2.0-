@@ -2313,6 +2313,20 @@ export default function ForumPage() {
       setDailyError(selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage);
       return;
     }
+    // מחלקה 2, 09-14.12.2026: the form opens filled from the previous report,
+    // and one tap on "הגש" sent that report up again word for word — three
+    // times, the last one deleted half a minute later. Ask before submitting
+    // a report nobody changed.
+    if (
+      pendingCarryOver
+      && !isDraftDirty(
+        snapshotDraftFields(reportDraftRef.current, carryOverContentKeys),
+        snapshotDraftFields(sanitizeReportContent(emptyReportDraft(), pendingCarryOver.content ?? {}), carryOverContentKeys),
+        carryOverContentKeys,
+      )
+      && !window.confirm(`הדוח זהה לגמרי לדוח של ${formatSelectedDate(pendingCarryOver.report_date)} — לא שינית בו כלום. להגיש אותו ככה?\n\nכדי לעדכן: לחץ ביטול, ערוך את מה שהשתנה ואז הגש.`)
+    ) return;
+
     // 06.12.2026: a report that opened filled from the previous one has no
     // row yet. "הגש" used to do nothing here (and was not even shown), so a
     // מ״מ who filled it in had no way to submit without pressing "שמור" first.
@@ -2686,6 +2700,11 @@ export default function ForumPage() {
     });
 
     setDailyReports(current => current.filter(report => report.id !== target.id));
+    // A deleted report opens empty next time, not refilled from the previous
+    // one (מחלקה 2 deleted to start over and got the same text back). The
+    // "העתק מהדוח הקודם" button still offers the copy.
+    const deletedScope = hydratedDailyDraftScope.current ?? selectedDailyDraftScope;
+    setDismissedCarryOverScopes(current => new Set(current).add(deletedScope));
     setSelectedNodeId(canSeeAll ? 'whatsapp' : 'own-report');
     replaceWithCleanDailyDraft(emptyReportDraft());
     setDailySuccess('הדוח נמחק.');

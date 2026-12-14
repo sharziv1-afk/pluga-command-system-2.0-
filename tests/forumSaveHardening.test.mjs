@@ -132,3 +132,16 @@ test('no forum action can leave the page stuck on a request that never answers',
   assert.match(company, /await withTimeout\(supabase/);
   assert.match(between('const loadDailyReports', 'const loadOwnerOptions'), /await withTimeout\(supabase/);
 });
+
+test('submitting an untouched copy of the previous report asks first (מחלקה 2)', () => {
+  const submit = between('const submitSelectedReport', 'const carryForwardClosedReport');
+  const guard = submit.slice(0, submit.indexOf('dailySaveInFlight.current = true'));
+  assert.match(guard, /pendingCarryOver\s*&& !isDraftDirty\(/);
+  assert.match(guard, /window\.confirm\(`הדוח זהה לגמרי לדוח של/);
+  assert.match(guard, /\) return;/);
+});
+
+test('a deleted report opens empty instead of refilled from the previous one', () => {
+  const remove = between('const confirmDeleteSelectedReport', 'const updateDraft');
+  assert.match(remove, /setDismissedCarryOverScopes\(current => new Set\(current\)\.add\(deletedScope\)\)/);
+});

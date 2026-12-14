@@ -60,6 +60,8 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 import { aggregateCompanyStructured, assignPlatoonReports } from '@/lib/forum/companyReport';
 import type { CompanyReportInput, CompanyReportPlatoon } from '@/lib/forum/companyReport';
 import { advanceReportStatus } from '@/lib/forum/reportStatus';
+import { currentForumDay } from '@/lib/forum/forumDay';
+import { clearDraftBackup, pruneDraftBackups, readDraftBackup, shouldRestoreDraftBackup, writeDraftBackup } from '@/lib/forum/draftBackup';
 import { forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
@@ -503,7 +505,7 @@ export default function ForumPage() {
   const [editPostBody, setEditPostBody] = useState('');
   const [editPostPinned, setEditPostPinned] = useState(false);
   const [editPostError, setEditPostError] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState(() => getJerusalemDateString());
+  const [selectedDate, setSelectedDate] = useState(() => currentForumDay());
   const [dailyDateInputValue, setDailyDateInputValue] = useState(selectedDate);
   const [dailyReports, setDailyReports] = useState<DailyReportRow[]>([]);
   const [isOfflineDaily, setIsOfflineDaily] = useState(false);
@@ -801,6 +803,29 @@ export default function ForumPage() {
   const unavailableDailyDraftMessage = 'הדוח שאליו שייכת הטיוטה אינו זמין עוד. הטיוטה נשמרה מקומית ולא תישמר עד שתבחר כיצד להמשיך.';
   const mismatchedDailyDraftMessage = 'טיוטת הדוח אינה תואמת לדוח הנבחר. השמירה נחסמה כדי למנוע שמירה בדוח אחר.';
 
+  // A save that fails because the login expired used to say "בדוק הרשאות",
+  // and pressing again failed the same way. Tell the user what to do; the
+  // text itself is kept on the device (draftBackup.ts) and comes back after
+  // signing in again.
+  const saveFailureMessage = async (failure: unknown, fallback: string) => {
+    if (failure instanceof ClosedForumReportError) return failure.message;
+    if (failure instanceof SaveTimeoutError) return SAVE_TIMEOUT_MESSAGE;
+    try {
+      const { data } = await withTimeout(supabase.auth.getSession(), 5_000);
+      if (!data.session) return 'החיבור שלך לאתר פג. הטקסט שכתבת שמור במכשיר הזה — התחבר מחדש, פתח את הדוח, והוא יחזור לטופס.';
+    } catch {
+      /* unknown: keep the general message */
+    }
+    return fallback;
+  };
+
+  // Close, reopen, return, delete and publish had no time limit: one request
+  // that never answered left every button on the page disabled until a
+  // reload. Same 20-second limit as save; the page is released either way.
+  const actionFailureMessage = (failure: unknown, fallback: string) => (
+    failure instanceof SaveTimeoutError ? 'הפעולה לא הגיעה לשרת תוך 20 שניות. בדוק את החיבור ונסה שוב.' : fallback
+  );
+
   const requestDailyScopeTransition = (nextScope: string) => {
     if (dailySaveInFlight.current) return false;
     const draftIsDirty = isDraftDirty(reportDraftRef.current, reportDraftBaseline.current, reportDraftFields);
@@ -813,6 +838,10 @@ export default function ForumPage() {
     )) return false;
 
     if (nextScope !== currentDraftScope) {
+      // Unsaved text the user just agreed to drop must not come back later.
+      if (draftIsDirty) {
+        try { clearDraftBackup(window.localStorage, currentDraftScope); } catch { /* storage unavailable */ }
+      }
       const emptyDraft = emptyReportDraft();
       reportDraftRef.current = emptyDraft;
       reportDraftBaseline.current = emptyDraft;
@@ -894,6 +923,10 @@ export default function ForumPage() {
   const discardUnavailableDailyDraft = () => {
     const nextNode = dailyNodes[0];
     if (!nextNode || !window.confirm('יש שינויים שלא נשמרו. מחיקת הטיוטה ובחירת דוח אחר אינן ניתנות לביטול. להמשיך?')) return;
+    const droppedScope = hydratedDailyDraftScope.current;
+    if (droppedScope) {
+      try { clearDraftBackup(window.localStorage, droppedScope); } catch { /* storage unavailable */ }
+    }
 
     const emptyDraft = emptyReportDraft();
     reportDraftRef.current = emptyDraft;
@@ -1401,13 +1434,13 @@ export default function ForumPage() {
     setIsOfflineDaily(false);
 
     try {
-      const { data, error: loadError } = await supabase
+      const { data, error: loadError } = await withTimeout(supabase
         .from('forum_daily_reports')
         .select('id,report_date,company_unit_id,platoon_unit_id,squad_unit_id,report_level,staff_role,parent_report_id,created_by,owner_user_id,status,content,summary_text,whatsapp_text,metadata,created_at,updated_at')
         .eq('report_date', date)
         .order('report_level', { ascending: true })
         .order('created_at', { ascending: true })
-        .returns<DailyReportRow[]>();
+        .returns<DailyReportRow[]>());
 
       if (loadError) throw loadError;
       if (isLatestDailyLoad(loadVersion, dailyLoadVersion.current)) {
@@ -1548,6 +1581,60 @@ export default function ForumPage() {
       setCompanyReportWarnings([]);
     }
   }, [activeTab, appliedCarryOver, selectedDailyDraftScope, selectedNode, selectedReport]);
+
+  // Unsaved text kept on this device (draftBackup.ts). Both effects wait
+  // until the day's reports have loaded: before that an existing report looks
+  // missing, and the copy would be judged against the wrong version.
+
+  useEffect(() => {
+    try {
+      pruneDraftBackups(window.localStorage);
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+
+  // Put typed-but-unsaved text back after the tab was reloaded or the login
+  // expired. Runs after the hydrate effect above (declaration order), so it
+  // compares against the form the report would otherwise open with.
+  useEffect(() => {
+    if (activeTab !== 'daily' || isDailyLoading || loadedDailyScope.current === null) return;
+    if (!selectedNode || selectedNode.level === 'whatsapp') return;
+    const scope = hydratedDailyDraftScope.current;
+    if (!scope || scope !== selectedDailyDraftScope) return;
+    if (isDraftDirty(reportDraftRef.current, reportDraftBaseline.current, reportDraftFields)) return;
+    if (isSelectedReportReadOnly || selectedReport?.status === 'closed') return;
+    let storage: Storage;
+    try {
+      storage = window.localStorage;
+    } catch {
+      return;
+    }
+    const backup = readDraftBackup<ReportDraft>(storage, scope);
+    if (!shouldRestoreDraftBackup(backup, selectedReport?.updated_at ?? null, reportDraftRef.current, reportDraftFields) || !backup) return;
+    const restored = snapshotDraftFields({ ...reportDraftRef.current, ...backup.draft }, reportDraftFields);
+    reportDraftRef.current = restored;
+    setReportDraft(restored);
+    setIsEditingReport(true);
+    setDailySuccess('החזרנו טקסט שכתבת במכשיר הזה ולא נשמר. בדוק אותו ולחץ שמור.');
+  }, [activeTab, isDailyLoading, isSelectedReportReadOnly, selectedDailyDraftScope, selectedNode, selectedReport]);
+
+  // Keep the copy in step with the form: written while there is unsaved
+  // text, removed once the form matches what is saved.
+  useEffect(() => {
+    if (activeTab !== 'daily' || isDailyLoading || loadedDailyScope.current === null) return;
+    const scope = hydratedDailyDraftScope.current;
+    if (!scope || scope !== selectedDailyDraftScope) return;
+    try {
+      if (isDraftDirty(reportDraftRef.current, reportDraftBaseline.current, reportDraftFields)) {
+        writeDraftBackup(window.localStorage, scope, snapshotDraftFields(reportDraftRef.current, reportDraftFields), selectedReport?.updated_at ?? null);
+      } else {
+        clearDraftBackup(window.localStorage, scope);
+      }
+    } catch {
+      /* storage unavailable */
+    }
+  }, [activeTab, isDailyLoading, reportDraft, selectedDailyDraftScope, selectedReport]);
 
   // Carry-over source read: the latest submitted/closed report of the same
   // slot (owner + level + staff role) in the 7 days before the selected date.
@@ -1919,7 +2006,9 @@ export default function ForumPage() {
       return;
     }
 
-    const { data: createdReport, error: createError } = await supabase
+    let createResult;
+    try {
+      createResult = await withTimeout(supabase
       .from('forum_daily_reports')
       .insert({
         report_date: selectedDate,
@@ -1945,7 +2034,14 @@ export default function ForumPage() {
         },
       })
       .select('id,report_date,report_level,staff_role,status,owner_user_id,metadata')
-      .single<{ id: string; report_date: string; report_level: ReportLevel; staff_role: StaffRole | null; status: ReportStatus; owner_user_id: string | null; metadata: Record<string, unknown> | null }>();
+      .single<{ id: string; report_date: string; report_level: ReportLevel; staff_role: StaffRole | null; status: ReportStatus; owner_user_id: string | null; metadata: Record<string, unknown> | null }>());
+    } catch (openError) {
+      logSupabaseError('Forum daily report create threw', openError);
+      setDailyError(actionFailureMessage(openError, 'לא ניתן לפתוח דיווח כרגע. בדוק את החיבור ונסה שוב.'));
+      setIsDailySaving(false);
+      return;
+    }
+    const { data: createdReport, error: createError } = createResult;
 
     if (createError || !createdReport) {
       if (createError) logSupabaseError('Forum daily report create failed', createError);
@@ -2050,8 +2146,17 @@ export default function ForumPage() {
 
         if (createError || !createdReport) {
           if (createError) logSupabaseError('Forum daily report draft create failed', createError);
-          setDailyError('לא ניתן לשמור את הטיוטה כרגע. בדוק הרשאות או נסה שוב.');
           recordDailyDraftSave(draftToSave, false);
+          if (createError?.code === '23505') {
+            // The report already exists: made on another device, by the
+            // מ״פ's publish (carry-forward), or by an earlier save that timed
+            // out but landed. Load it; the typed text stays in the form, and
+            // the next "שמור" writes it into that report.
+            await loadDailyReports(selectedDate);
+            setDailyError('כבר יש לך דוח לתאריך הזה (נוצר במכשיר אחר או ע״י המ״פ). הטקסט שכתבת נשאר בטופס — לחץ שוב שמור כדי לשמור אותו לתוך הדוח.');
+            return;
+          }
+          setDailyError(await saveFailureMessage(createError, 'לא ניתן לשמור את הטיוטה כרגע. בדוק את החיבור ונסה שוב.'));
           return;
         }
 
@@ -2153,8 +2258,8 @@ export default function ForumPage() {
         }));
       } catch (updateError) {
         logSupabaseError('Forum daily report update failed', updateError);
-        setDailyError(updateError instanceof ClosedForumReportError ? updateError.message : updateError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן לשמור את הדיווח כרגע. בדוק הרשאות או נסה שוב.');
         recordDailyDraftSave(draftToSave, false);
+        setDailyError(await saveFailureMessage(updateError, 'לא ניתן לשמור את הדיווח כרגע. בדוק את החיבור ונסה שוב.'));
         return;
       }
 
@@ -2188,10 +2293,10 @@ export default function ForumPage() {
       }
     } catch (saveError) {
       logSupabaseError('Forum daily report save threw', saveError);
-      setDailyError(saveError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן לשמור את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
+      recordDailyDraftSave(draftToSave, false);
+      setDailyError(await saveFailureMessage(saveError, 'לא ניתן לשמור את הדיווח כרגע. בדוק את החיבור ונסה שוב.'));
       // A save that timed out may still land: pick up a row it created.
       if (saveError instanceof SaveTimeoutError) void loadDailyReports(selectedDate);
-      recordDailyDraftSave(draftToSave, false);
     } finally {
       dailySaveInFlight.current = false;
       setIsDailySaving(false);
@@ -2208,6 +2313,20 @@ export default function ForumPage() {
       setDailyError(selectedNode ? mismatchedDailyDraftMessage : unavailableDailyDraftMessage);
       return;
     }
+    // מחלקה 2, 09-14.12.2026: the form opens filled from the previous report,
+    // and one tap on "הגש" sent that report up again word for word — three
+    // times, the last one deleted half a minute later. Ask before submitting
+    // a report nobody changed.
+    if (
+      pendingCarryOver
+      && !isDraftDirty(
+        snapshotDraftFields(reportDraftRef.current, carryOverContentKeys),
+        snapshotDraftFields(sanitizeReportContent(emptyReportDraft(), pendingCarryOver.content ?? {}), carryOverContentKeys),
+        carryOverContentKeys,
+      )
+      && !window.confirm(`הדוח זהה לגמרי לדוח של ${formatSelectedDate(pendingCarryOver.report_date)} — לא שינית בו כלום. להגיש אותו ככה?\n\nכדי לעדכן: לחץ ביטול, ערוך את מה שהשתנה ואז הגש.`)
+    ) return;
+
     // 06.12.2026: a report that opened filled from the previous one has no
     // row yet. "הגש" used to do nothing here (and was not even shown), so a
     // מ״מ who filled it in had no way to submit without pressing "שמור" first.
@@ -2282,8 +2401,8 @@ export default function ForumPage() {
       }
     } catch (submitError) {
       logSupabaseError('Forum daily report submit threw', submitError);
-      setDailyError(submitError instanceof ClosedForumReportError ? submitError.message : submitError instanceof SaveTimeoutError ? SAVE_TIMEOUT_MESSAGE : 'לא ניתן להגיש את הדיווח כרגע. בדוק את החיבור ונסה שוב.');
       recordDailyDraftSave(draftToSubmit, false);
+      setDailyError(await saveFailureMessage(submitError, 'לא ניתן להגיש את הדיווח כרגע. בדוק את החיבור ונסה שוב.'));
     } finally {
       dailySaveInFlight.current = false;
       setIsDailySaving(false);
@@ -2362,11 +2481,20 @@ export default function ForumPage() {
     setDailyError(null);
     setDailySuccess(null);
 
-    const { data: closedRows, error: closeError } = await supabase
-      .from('forum_daily_reports')
-      .update({ status: 'closed' })
-      .eq('id', selectedReport.id)
-      .select('id');
+    let closeResult;
+    try {
+      closeResult = await withTimeout(supabase
+        .from('forum_daily_reports')
+        .update({ status: 'closed' })
+        .eq('id', selectedReport.id)
+        .select('id'));
+    } catch (closeFailure) {
+      logSupabaseError('Forum daily report close threw', closeFailure);
+      setDailyError(actionFailureMessage(closeFailure, 'לא ניתן לסגור את הדיווח כרגע. נסה שוב.'));
+      setIsDailySaving(false);
+      return;
+    }
+    const { data: closedRows, error: closeError } = closeResult;
 
     if (closeError || !didRowsUpdate(closedRows)) {
       if (closeError) logSupabaseError('Forum daily report close failed', closeError);
@@ -2405,11 +2533,20 @@ export default function ForumPage() {
     setDailyError(null);
     setDailySuccess(null);
 
-    const { data: reopenedRows, error: reopenError } = await supabase
-      .from('forum_daily_reports')
-      .update({ status: 'in_progress' })
-      .eq('id', selectedReport.id)
-      .select('id');
+    let reopenResult;
+    try {
+      reopenResult = await withTimeout(supabase
+        .from('forum_daily_reports')
+        .update({ status: 'in_progress' })
+        .eq('id', selectedReport.id)
+        .select('id'));
+    } catch (reopenFailure) {
+      logSupabaseError('Forum daily report reopen threw', reopenFailure);
+      setDailyError(actionFailureMessage(reopenFailure, 'לא ניתן לפתוח את נעילת הדיווח כרגע. נסה שוב.'));
+      setIsDailySaving(false);
+      return;
+    }
+    const { data: reopenedRows, error: reopenError } = reopenResult;
 
     if (reopenError || !didRowsUpdate(reopenedRows)) {
       if (reopenError) logSupabaseError('Forum daily report reopen failed', reopenError);
@@ -2457,11 +2594,20 @@ export default function ForumPage() {
       },
     };
 
-    const { data: returnedRows, error: returnError } = await supabase
-      .from('forum_daily_reports')
-      .update(updatePayload)
-      .eq('id', selectedReport.id)
-      .select('id');
+    let returnResult;
+    try {
+      returnResult = await withTimeout(supabase
+        .from('forum_daily_reports')
+        .update(updatePayload)
+        .eq('id', selectedReport.id)
+        .select('id'));
+    } catch (returnFailure) {
+      logSupabaseError('Forum daily report return threw', returnFailure);
+      setDailyError(actionFailureMessage(returnFailure, 'לא ניתן להחזיר את הדיווח לדרג מטה כרגע. נסה שוב.'));
+      setIsDailySaving(false);
+      return;
+    }
+    const { data: returnedRows, error: returnError } = returnResult;
 
     if (returnError || !didRowsUpdate(returnedRows)) {
       if (returnError) logSupabaseError('Forum daily report return failed', returnError);
@@ -2520,11 +2666,20 @@ export default function ForumPage() {
     // deletion from a denied one. Without .select('id') this reported
     // success, wrote an audit log for a deletion that never happened, and
     // dropped the row from the screen until the next refresh brought it back.
-    const { data: deletedRows, error: deleteError } = await supabase
-      .from('forum_daily_reports')
-      .delete()
-      .eq('id', target.id)
-      .select('id');
+    let deleteResult;
+    try {
+      deleteResult = await withTimeout(supabase
+        .from('forum_daily_reports')
+        .delete()
+        .eq('id', target.id)
+        .select('id'));
+    } catch (deleteFailure) {
+      logSupabaseError('Forum daily report delete threw', deleteFailure);
+      setDailyError(actionFailureMessage(deleteFailure, 'לא ניתן למחוק את הדיווח כרגע. נסה שוב.'));
+      setIsDailySaving(false);
+      return;
+    }
+    const { data: deletedRows, error: deleteError } = deleteResult;
 
     if (deleteError || !didRowsUpdate(deletedRows)) {
       if (deleteError) logSupabaseError('Forum daily report delete failed', deleteError);
@@ -2545,6 +2700,11 @@ export default function ForumPage() {
     });
 
     setDailyReports(current => current.filter(report => report.id !== target.id));
+    // A deleted report opens empty next time, not refilled from the previous
+    // one (מחלקה 2 deleted to start over and got the same text back). The
+    // "העתק מהדוח הקודם" button still offers the copy.
+    const deletedScope = hydratedDailyDraftScope.current ?? selectedDailyDraftScope;
+    setDismissedCarryOverScopes(current => new Set(current).add(deletedScope));
     setSelectedNodeId(canSeeAll ? 'whatsapp' : 'own-report');
     replaceWithCleanDailyDraft(emptyReportDraft());
     setDailySuccess('הדוח נמחק.');
@@ -2632,7 +2792,7 @@ export default function ForumPage() {
 
       let writeResult: HierarchyWriteResult;
       try {
-        writeResult = await writeWithHierarchyResolution({
+        writeResult = await withTimeout(writeWithHierarchyResolution({
           supabase,
           table: 'forum_daily_reports',
           id: companyReport.id,
@@ -2642,10 +2802,10 @@ export default function ForumPage() {
           extractFields: (row) => (row.content as Record<string, unknown>) ?? {},
           buildPayload: (fields) => ({ content: { ...companyReport.content, ...fields } }),
           currentUserId: dbProfile.id,
-        });
+        }));
       } catch (updateError) {
         logSupabaseError('Forum company report save failed', updateError);
-        setDailyError(updateError instanceof ClosedForumReportError ? updateError.message : 'לא ניתן לשמור את הדוח הפלוגתי כרגע. בדוק הרשאות או נסה שוב.');
+        setDailyError(await saveFailureMessage(updateError, 'לא ניתן לשמור את הדוח הפלוגתי כרגע. בדוק את החיבור ונסה שוב.'));
         return null;
       }
       if (writeResult.status === 'merged' && writeResult.overriddenFields.length > 0) {
@@ -2669,7 +2829,9 @@ export default function ForumPage() {
     // No company report yet — create one, preserving any company fields the commander
     // has already typed in the structured form (reportDraft) and merging the patch on top.
     const baseContent = { ...emptyReportDraft(), ...reportDraft, ...patch };
-    const { data: created, error: createError } = await supabase
+    let companyCreateResult;
+    try {
+      companyCreateResult = await withTimeout(supabase
       .from('forum_daily_reports')
       .insert({
         report_date: selectedDate,
@@ -2693,7 +2855,13 @@ export default function ForumPage() {
         },
       })
       .select('id,report_date,company_unit_id,platoon_unit_id,squad_unit_id,report_level,staff_role,parent_report_id,created_by,owner_user_id,status,content,summary_text,whatsapp_text,metadata,created_at,updated_at')
-      .single<DailyReportRow>();
+      .single<DailyReportRow>());
+    } catch (companyCreateFailure) {
+      logSupabaseError('Forum company report create threw', companyCreateFailure);
+      setDailyError(await saveFailureMessage(companyCreateFailure, 'לא ניתן ליצור את הדוח הפלוגתי כרגע. בדוק את החיבור ונסה שוב.'));
+      return null;
+    }
+    const { data: created, error: createError } = companyCreateResult;
 
     if (createError || !created) {
       if (createError) logSupabaseError('Forum company report create failed', createError);
@@ -2780,12 +2948,24 @@ export default function ForumPage() {
     recordDailyDraftSave(snapshotDraftFields(reportDraftRef.current, reportDraftFields), true);
 
     // 2) Bulk-close every still-open report for this date (RLS limits this to permitted rows).
-    const { data: closedRows, error: closeError } = await supabase
-      .from('forum_daily_reports')
-      .update({ status: 'closed' })
-      .eq('report_date', selectedDate)
-      .neq('status', 'closed')
-      .select('id,report_date,company_unit_id,platoon_unit_id,squad_unit_id,report_level,staff_role,parent_report_id,created_by,owner_user_id,status,content,summary_text,whatsapp_text,metadata,created_at,updated_at');
+    let publishCloseResult;
+    try {
+      publishCloseResult = await withTimeout(supabase
+        .from('forum_daily_reports')
+        .update({ status: 'closed' })
+        .eq('report_date', selectedDate)
+        .neq('status', 'closed')
+        .select('id,report_date,company_unit_id,platoon_unit_id,squad_unit_id,report_level,staff_role,parent_report_id,created_by,owner_user_id,status,content,summary_text,whatsapp_text,metadata,created_at,updated_at'));
+    } catch (publishFailure) {
+      logSupabaseError('Forum daily forum publish bulk-close threw', publishFailure);
+      setDailyError(actionFailureMessage(publishFailure, 'לא ניתן לסגור את כל דוחות היום כרגע. נסה שוב.'));
+      setIsCompanyReportBusy(false);
+      setIsDailySaving(false);
+      setShowCompanyPublishConfirm(false);
+      void loadDailyReports(selectedDate);
+      return;
+    }
+    const { data: closedRows, error: closeError } = publishCloseResult;
 
     if (closeError) {
       logSupabaseError('Forum daily forum publish bulk-close failed', closeError);
@@ -3555,7 +3735,7 @@ export default function ForumPage() {
               <ChevronRight className="h-4 w-4" />
               יום קודם
             </GlossyButton>
-            <GlossyButton variant="slate" size="sm" onClick={() => transitionDailyDate(getJerusalemDateString())} disabled={isDailySaving}>היום</GlossyButton>
+            <GlossyButton variant="slate" size="sm" onClick={() => transitionDailyDate(currentForumDay())} disabled={isDailySaving}>היום</GlossyButton>
             <GlossyButton variant="slate" size="sm" onClick={() => transitionDailyDate(shiftDateString(selectedDate, 1))} disabled={isDailySaving}>
               יום הבא
               <ChevronLeft className="h-4 w-4" />

@@ -35,6 +35,10 @@ test('the browser client uses pageLock, and the forum save and submit cannot wai
   assert.match(save, /await withTimeout\(supabase\s*\.from\('forum_daily_reports'\)\s*\.insert\(/, 'creating the day\'s report');
   assert.match(save, /writeResult = await withTimeout\(writeWithHierarchyResolution\(/, 'updating it');
   assert.match(submit, /await withTimeout\(writeWithHierarchyResolution\(/, 'submitting it');
-  assert.match(save, /SaveTimeoutError \? SAVE_TIMEOUT_MESSAGE/);
-  assert.match(submit, /SaveTimeoutError \? SAVE_TIMEOUT_MESSAGE/);
+  // The timeout message now comes from saveFailureMessage (13.12.2026), which
+  // also tells an expired login apart from a real failure.
+  const failure = forum.slice(forum.indexOf('const saveFailureMessage'), forum.indexOf('const actionFailureMessage'));
+  assert.match(failure, /SaveTimeoutError\) return SAVE_TIMEOUT_MESSAGE/);
+  assert.match(save, /await saveFailureMessage\(/);
+  assert.match(submit, /await saveFailureMessage\(/);
 });

@@ -1769,34 +1769,34 @@ export default function TrackingPage() {
         actions={headerActions}
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <GlassCard className="min-h-24">
-          <div className="flex items-center justify-between gap-3">
+      <div className="grid grid-cols-3 gap-3 max-sm:gap-2">
+        <GlassCard className="min-h-24 max-sm:min-h-0 max-sm:p-2">
+          <div className="flex items-center justify-between gap-3 max-sm:justify-center max-sm:text-center">
             <div>
               <p className="text-xs font-bold text-[var(--text-muted-accessible)]">חיילים פעילים</p>
-              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)]">{soldiers.length}</p>
+              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)] max-sm:mt-1 max-sm:text-xl">{soldiers.length}</p>
             </div>
-            <UsersRound className="h-7 w-7 text-[var(--brand)]" />
+            <UsersRound className="h-7 w-7 text-[var(--brand)] max-sm:hidden" />
           </div>
         </GlassCard>
 
-        <GlassCard className="min-h-24">
-          <div className="flex items-center justify-between gap-3">
+        <GlassCard className="min-h-24 max-sm:min-h-0 max-sm:p-2">
+          <div className="flex items-center justify-between gap-3 max-sm:justify-center max-sm:text-center">
             <div>
               <p className="text-xs font-bold text-[var(--text-muted-accessible)]">מופעי מעקב</p>
-              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)]">{items.length}</p>
+              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)] max-sm:mt-1 max-sm:text-xl">{items.length}</p>
             </div>
-            <ClipboardCheck className="h-7 w-7 text-[var(--color-teal)]" />
+            <ClipboardCheck className="h-7 w-7 text-[var(--color-teal)] max-sm:hidden" />
           </div>
         </GlassCard>
 
-        <GlassCard className="min-h-24">
-          <div className="flex items-center justify-between gap-3">
+        <GlassCard className="min-h-24 max-sm:min-h-0 max-sm:p-2">
+          <div className="flex items-center justify-between gap-3 max-sm:justify-center max-sm:text-center">
             <div>
               <p className="text-xs font-bold text-[var(--text-muted-accessible)]">רשומות תאים</p>
-              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)]">{recordByCell.size}</p>
+              <p className="command-kpi mt-2 text-2xl text-[var(--text-primary)] max-sm:mt-1 max-sm:text-xl">{recordByCell.size}</p>
             </div>
-            <Table2 className="h-7 w-7 text-[var(--text-secondary)]" />
+            <Table2 className="h-7 w-7 text-[var(--text-secondary)] max-sm:hidden" />
           </div>
         </GlassCard>
       </div>

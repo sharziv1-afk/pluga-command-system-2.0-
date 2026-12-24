@@ -24,6 +24,8 @@ interface MetricCardProps {
   tone?: Tone;
   onClick?: () => void;
   active?: boolean;
+  /** Phones: number over label with no icon, so three fit in one row. */
+  compact?: boolean;
 }
 
 /** Uniform KPI tile — consistent density, semantic tone (no arbitrary icon colors). */
@@ -35,6 +37,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
   tone = 'neutral',
   onClick,
   active = false,
+  compact = false,
 }) => {
   const interactive = typeof onClick === 'function';
   const Wrapper = interactive ? 'button' : 'div';
@@ -45,16 +48,17 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       className={cn(
         'flex items-center gap-3 rounded-[var(--radius-card)] border bg-[var(--surface-raised)] p-4 text-right shadow-[var(--shadow-xs)] transition',
         interactive && 'touch-target cursor-pointer hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]',
+        compact && 'max-sm:p-2 max-sm:text-center',
         active ? 'border-[var(--action)]/40' : 'border-[var(--border-subtle)]',
       )}
     >
       {Icon && (
-        <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', toneStyles[tone])}>
+        <span className={cn('flex h-11 w-11 shrink-0 items-center justify-center rounded-xl', toneStyles[tone], compact && 'max-sm:hidden')}>
           <Icon className="h-5 w-5" />
         </span>
       )}
       <div className="min-w-0 flex-1">
-        <div className="command-kpi text-2xl text-[var(--text-primary)]">{value}</div>
+        <div className={cn('command-kpi text-2xl text-[var(--text-primary)]', compact && 'max-sm:text-xl')}>{value}</div>
         {/* Not truncated: the label is what names the metric, and at 375px in
             a 2-column grid "דרישות דחופות" clipped to "דרישות דחו…". Grid rows
             equalise height, so wrapping costs nothing in density. The

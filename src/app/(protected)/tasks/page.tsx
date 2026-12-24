@@ -986,27 +986,27 @@ export default function TasksPage() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <GlassCard className="flex items-center justify-between">
+      <div className="grid grid-cols-3 gap-4 max-sm:gap-2">
+        <GlassCard className="flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:p-2 max-sm:text-center">
           <div>
             <p className="text-xs font-bold text-[var(--text-muted-accessible)]">פתוחות</p>
-            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)]">{openCount}</p>
+            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)] max-sm:text-xl">{openCount}</p>
           </div>
-          <ClipboardList className="h-9 w-9 text-[var(--brand)]" />
+          <ClipboardList className="h-9 w-9 text-[var(--brand)] max-sm:hidden" />
         </GlassCard>
-        <GlassCard className="flex items-center justify-between">
+        <GlassCard className="flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:p-2 max-sm:text-center">
           <div>
             <p className="text-xs font-bold text-[var(--text-muted-accessible)]">בתהליך / תקועות</p>
-            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)]">{inProgressCount}</p>
+            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)] max-sm:text-xl">{inProgressCount}</p>
           </div>
-          <AlertTriangle className="h-9 w-9 text-[var(--color-action-on-surface)]" />
+          <AlertTriangle className="h-9 w-9 text-[var(--color-action-on-surface)] max-sm:hidden" />
         </GlassCard>
-        <GlassCard className="flex items-center justify-between">
+        <GlassCard className="flex items-center justify-between max-sm:flex-col max-sm:justify-center max-sm:p-2 max-sm:text-center">
           <div>
             <p className="text-xs font-bold text-[var(--text-muted-accessible)]">הושלמו</p>
-            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)]">{completedCount}</p>
+            <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)] max-sm:text-xl">{completedCount}</p>
           </div>
-          <CheckCircle2 className="h-9 w-9 text-[var(--color-success)]" />
+          <CheckCircle2 className="h-9 w-9 text-[var(--color-success)] max-sm:hidden" />
         </GlassCard>
       </div>
 

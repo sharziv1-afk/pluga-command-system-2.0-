@@ -71,3 +71,13 @@ test('date and time fields stay inside the form on iPhone Safari', () => {
 test('login: the label inside a button keeps the button color', () => {
   assert.match(read('src/app/globals.css'), /\.auth-dark-card button span \{\s*color: inherit !important;/);
 });
+
+test('phone: the number cards share one row, and the week stacks instead of scrolling sideways', () => {
+  const schedule = read('src/app/(protected)/schedule/page.tsx');
+  assert.match(schedule, /grid grid-cols-4 gap-3 max-sm:gap-2 sm:grid-cols-2 xl:grid-cols-4/);
+  assert.match(schedule, /grid grid-cols-1 gap-3 md:min-w-\[980px\] md:grid-cols-7/);
+  assert.doesNotMatch(schedule, /(?<![\w:-])min-w-\[980px\]/);
+  for (const path of ['src/app/(protected)/tasks/page.tsx', 'src/app/(protected)/tracking/page.tsx', 'src/components/mentoring/MentoringPanel.tsx']) {
+    assert.match(read(path), /grid grid-cols-3 gap-[34] max-sm:gap-2/, path);
+  }
+});

@@ -22,6 +22,7 @@ import { CommandConfirmDialog, CommandOverlay } from '@/components/ui/CommandDia
 import { GlassCard } from '@/components/ui/GlassCard';
 import { GlossyButton } from '@/components/ui/GlossyButton';
 import { createAuditLog } from '@/lib/audit';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useApp } from '@/lib/context/AppContext';
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
 import { logSupabaseError } from '@/lib/supabase/error';
@@ -363,15 +364,17 @@ export default function TrackingPage() {
           // it changes nothing, because zero records point at inactive items.
           // The embedded column is discarded — it exists only to drive !inner.
           //
-          // No .limit() here on purpose: a truncated tracking grid would show
+          // Every row is needed, on purpose: a truncated tracking grid would show
           // a real record as an empty cell, which reads as "not done" rather
           // than "not loaded". That is worse than slow.
-          supabase
+          // The API itself cuts a request off at 1,000 rows, so it is read in pages.
+          fetchAllRows((from, to) => supabase
             .from('tracking_records')
             .select('id,soldier_id,tracking_item_id,status,note,metadata,created_by,updated_by,created_at,updated_at,tracking_items!inner(is_active)')
             .eq('tracking_items.is_active', true)
-            .order('updated_at', { ascending: false })
-            .returns<DbTrackingRecord[]>(),
+            .order('id', { ascending: true })
+            .range(from, to)
+            .returns<DbTrackingRecord[]>()),
           supabase
             .from('units')
             .select('id,name,code,parent_unit_id,created_at')
@@ -1766,7 +1769,7 @@ export default function TrackingPage() {
         actions={headerActions}
       />
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <GlassCard className="min-h-24">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -2005,7 +2008,7 @@ export default function TrackingPage() {
           </div>
         }
       >
-        <form id="tracking-week-form" onSubmit={handleSubmitWeek} className="grid gap-3 sm:grid-cols-2">
+        <form id="tracking-week-form" onSubmit={handleSubmitWeek} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <label className="block space-y-2 sm:col-span-2">
             <span className="block text-xs font-semibold text-[var(--text-secondary)]">שם השבוע</span>
             <input
@@ -2095,7 +2098,7 @@ export default function TrackingPage() {
               {editingSoldier ? `עריכת חייל — ${editingSoldier.full_name}` : 'הוספת חייל למעקב'}
             </h2>
           </div>
-          <form onSubmit={handleSubmitSoldier} className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={handleSubmitSoldier} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <label className="block space-y-2">
               <span className="block text-xs font-semibold text-[var(--text-secondary)]">שם מלא</span>
               <input
@@ -2199,7 +2202,7 @@ export default function TrackingPage() {
               {editingItem ? `עריכת מופע — ${editingItem.title}` : 'הוספת מופע מעקב'}
             </h2>
           </div>
-          <form onSubmit={handleSubmitItem} className="grid gap-4 lg:grid-cols-2">
+          <form onSubmit={handleSubmitItem} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <label className="block space-y-2">
               <span className="block text-xs font-semibold text-[var(--text-secondary)]">שם מופע</span>
               <input
@@ -2315,7 +2318,7 @@ export default function TrackingPage() {
                       </label>
                     ))}
                   </div>
-                  <div className="mt-4 grid gap-2 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2">
+                  <div className="mt-4 grid grid-cols-1 gap-2 border-t border-[var(--border-subtle)] pt-4 sm:grid-cols-2">
                     <label className="flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
                       <input
                         type="checkbox"
@@ -2354,7 +2357,7 @@ export default function TrackingPage() {
               <summary className="cursor-pointer text-sm font-semibold text-[var(--text-primary)]">
                 עוד הגדרות — קטגוריה ({itemForm.category}), נושא, סדר תצוגה, תיאור
               </summary>
-              <div className="mt-3 grid gap-4 lg:grid-cols-3">
+              <div className="mt-3 grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <label className="block space-y-2">
                   <span className="block text-xs font-semibold text-[var(--text-secondary)]">קטגוריה</span>
                   <select
@@ -2439,7 +2442,7 @@ export default function TrackingPage() {
       )}
 
       {showEmptyState && (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {soldiers.length === 0 && (
             <EmptyState
               icon={UsersRound}
@@ -2552,7 +2555,7 @@ export default function TrackingPage() {
                 onChange={event => setSearchText(event.target.value)}
                 placeholder="חיפוש חייל, מחלקה או כיתה…"
                 aria-label="חיפוש חייל, מחלקה או כיתה"
-                className="command-input pr-10"
+                className="command-input pr-10!"
               />
             </div>
             {availableUnits.length > 0 && (

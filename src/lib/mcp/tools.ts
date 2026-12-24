@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { assignPlatoonReports } from '@/lib/forum/companyReport';
 import { hasCompanyWideUiAccess, isCompanyCommander } from '@/lib/permissions';
 import { requestStatusLabels, taskStatusLabels, eventStatusLabels } from '@/lib/statusLabels';
@@ -429,7 +430,7 @@ export function registerReadTools(server: McpServer) {
         c.supabase.from('tracking_weeks').select('id,title,start_date,end_date,is_active'),
         c.supabase.from('tracking_items').select('id,title,category,subject,week_id,is_active,sort_order,metadata').eq('is_active', true),
         c.supabase.from('soldiers').select('id,full_name,unit_id,squad_label,role_label,is_active').eq('is_active', true),
-        c.supabase.from('tracking_records').select('soldier_id,tracking_item_id,status,note,metadata'),
+        fetchAllRows((from, to) => c.supabase.from('tracking_records').select('soldier_id,tracking_item_id,status,note,metadata').order('id', { ascending: true }).range(from, to)),
         lookups(c),
       ]);
       if (itemsError || soldiersError || recordsError) return fail('Could not load tracking data.');

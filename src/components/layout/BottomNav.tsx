@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { visibleNavItems } from '@/data/navigation';
@@ -26,6 +26,12 @@ function isActivePath(pathname: string, path: string) {
 export const BottomNav: React.FC = () => {
   const pathname = usePathname();
   const { currentUser } = useApp();
+  const activeTabRef = useRef<HTMLAnchorElement>(null);
+
+  // The row holds more tabs than a phone shows: keep the current one in view.
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [pathname, currentUser?.role]);
 
   const items = visibleNavItems(
     hasAdminAccess(currentUser?.role as string | undefined),
@@ -49,7 +55,7 @@ export const BottomNav: React.FC = () => {
           const active = isActivePath(pathname, item.path);
           return (
             <li key={item.path} className="flex flex-1">
-              <Link href={item.path} aria-current={active ? 'page' : undefined} className={tabCls(active)}>
+              <Link ref={active ? activeTabRef : undefined} href={item.path} aria-current={active ? 'page' : undefined} className={tabCls(active)}>
                 <Icon className="h-5 w-5" />
                 <span className="truncate">{item.name}</span>
               </Link>

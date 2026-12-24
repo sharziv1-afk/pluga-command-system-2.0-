@@ -356,7 +356,7 @@ export function MentoringPanel() {
 
   if (isLoading) {
     return (
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <SkeletonCard />
         <SkeletonCard />
         <SkeletonCard />
@@ -398,7 +398,7 @@ export function MentoringPanel() {
           description="ברגע שיהיו משתמשים מאושרים בתפקידי מ״מ/סמ״פ, הם יופיעו כאן."
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {mentees.map(mentee => {
             const menteeEntries = entriesFor(mentee.id);
             const latest = menteeEntries[0] ?? null;

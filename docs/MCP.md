@@ -130,6 +130,17 @@
 5. Create. נכנסים לאתר ומאשרים במסך ההסכמה.
 6. בשיחה: לוחצים **+**, בוחרים Developer mode ומפעילים את **המפקד**.
 
+## חיבור ב־Muse (Meta) — עוד לא הופעל
+
+נבדק ב־24.12.2026. **הלקוח "Muse" עוד לא רשום ב־Supabase**, ועד שיירשם Muse לא יכול להתחבר.
+
+- **כתובת החזרה של Muse:** `https://agent.meta.ai/api/hatch/oauth/callback`. מקור: שני פרויקטים בקוד פתוח שחיברו אליהם את Muse (`unsubject/2nd-brain#78`, `pensados/sentinelx-cloud-core#49`). Meta לא מפרסמת אותה בעצמה.
+- **הרשמה אוטומטית:** Muse מנסה להירשם לבד. אצלנו זה כבוי ונשאר כבוי, ולכן צריך לתת לו Client ID.
+- **לרישום ב־Supabase:** Authentication → OAuth Apps. שם `Muse`, ‏Public client, ‏token endpoint auth method ‏`none`, וכתובת החזרה שלמעלה בדיוק.
+- **הרשאות:** Muse מבקש `openid profile email offline_access`. השרת תומך בכולן.
+- **מגבלות:** מיגרציות 035 ו־046 חלות על כל טוקן עם `client_id`, כך ש־Muse מוגבל בדיוק כמו Claude ו־ChatGPT.
+- **פרטיות:** מה ש־Muse קורא עובר ל־Meta, כולל תוכן הדוחות.
+
 ## חיבור ב־Claude
 
 1. Claude, Settings → Connectors → **Add custom connector**.

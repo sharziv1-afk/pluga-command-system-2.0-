@@ -404,7 +404,7 @@ export default function LoginPage() {
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
                     placeholder="commander@example.com"
-                    className="command-input pl-11 text-left"
+                    className="command-input pl-11! text-left"
                     autoComplete="email"
                     disabled={isSendingOtp || isSigningInWithPassword}
                   />
@@ -423,7 +423,7 @@ export default function LoginPage() {
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
                       autoComplete="current-password"
-                      className="command-input pl-11 text-left"
+                      className="command-input pl-11! text-left"
                       disabled={isSigningInWithPassword}
                     />
                   </span>
@@ -559,7 +559,7 @@ export default function LoginPage() {
                     value={fullName}
                     onChange={(event) => setFullName(event.target.value)}
                     placeholder='לדוגמה: סג"ם רועי לוי'
-                    className="command-input pr-11"
+                    className="command-input pr-11!"
                     disabled={isClaiming}
                     autoFocus
                   />

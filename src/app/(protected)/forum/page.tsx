@@ -809,6 +809,14 @@ export default function ForumPage() {
   const unavailableDailyDraftMessage = 'הדוח שאליו שייכת הטיוטה אינו זמין עוד. הטיוטה נשמרה מקומית ולא תישמר עד שתבחר כיצד להמשיך.';
   const mismatchedDailyDraftMessage = 'טיוטת הדוח אינה תואמת לדוח הנבחר. השמירה נחסמה כדי למנוע שמירה בדוח אחר.';
 
+  // מחלקה 2, 16.12.2026: the report was saved but never submitted — "שמור" was
+  // the prominent button, and its message did not say a step was missing.
+  // The company summary goes out with "הפץ וסגור", so it needs no such reminder.
+  const awaitsSubmit = selectedNode?.level !== 'company';
+  const savedNotSubmittedMessage = awaitsSubmit
+    ? 'הטיוטה נשמרה, אבל הדוח עוד לא הוגש. כשסיימת, לחץ "הגש לדרג הבא".'
+    : 'הדיווח נשמר';
+
   // A save that fails because the login expired used to say "בדוק הרשאות",
   // and pressing again failed the same way. Tell the user what to do; the
   // text itself is kept on the device (draftBackup.ts) and comes back after
@@ -1822,6 +1830,36 @@ export default function ForumPage() {
     setSelectedNodeId(dailyNodes[0]?.id ?? 'own-report');
   }, [dailyNodes, selectedNodeId]);
 
+  // A tab left open on the phone overnight stayed on yesterday's date, so the
+  // next report was written into yesterday's. Coming back to the page moves it
+  // to the new forum day — unless there is unsaved text, or another date was
+  // chosen on purpose.
+  const lastForumDay = useRef(selectedDate);
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState !== 'visible') return;
+      const today = currentForumDay();
+      if (today === lastForumDay.current) return;
+      if (selectedDate !== lastForumDay.current) {
+        lastForumDay.current = today;
+        return;
+      }
+      if (dailySaveInFlight.current) return;
+      lastForumDay.current = today;
+      if (isDraftDirty(reportDraftRef.current, reportDraftBaseline.current, reportDraftFields)) {
+        setDailyError(`שים לב: הדוח הפתוח הוא של ${formatSelectedDate(selectedDate)}, ויש בו טקסט שלא נשמר. לדוח של היום לחץ "היום" למעלה.`);
+        return;
+      }
+      transitionDailyDate(today);
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('pageshow', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('pageshow', onReturn);
+    };
+  });
+
   // After שמור / הגש, bring the outcome next to the buttons into view.
   useEffect(() => {
     if (!dailyFeedbackRequested.current || (!dailyError && !dailySuccess)) return;
@@ -2250,7 +2288,7 @@ export default function ForumPage() {
 
         recordDailyDraftSave(draftToSave, true);
         setSelectedNodeId(selectedNode.id);
-        setDailySuccess(options.submit ? 'הדיווח הוגש' : 'טיוטת הדיווח נשמרה ונפתחה לעבודה.');
+        setDailySuccess(options.submit ? 'הדיווח הוגש' : savedNotSubmittedMessage);
         try {
           await loadDailyReports(selectedDate);
         } catch (refreshError) {
@@ -2348,7 +2386,7 @@ export default function ForumPage() {
 
       recordDailyDraftSave(draftToSave, true);
       if (writeResult.status !== 'merged' || writeResult.overriddenFields.length === 0) {
-        setDailySuccess('הדיווח נשמר');
+        setDailySuccess(selectedReport.status === 'submitted' ? 'הדיווח נשמר' : savedNotSubmittedMessage);
       }
       try {
         await loadDailyReports(selectedDate);
@@ -3096,7 +3134,7 @@ export default function ForumPage() {
     return (
       <div className="space-y-6">
         <PageHeader title="פורום מוביל" subtitle="מרכז הודעות ועדכונים פלוגתי" category="פלוגה א׳" />
-        <div className="grid gap-4 lg:grid-cols-[0.9fr_1.4fr]">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[0.9fr_1.4fr]">
           <SkeletonCard />
           <SkeletonCard />
         </div>
@@ -3105,7 +3143,7 @@ export default function ForumPage() {
   }
 
   const renderPostsTab = () => (
-    <div className="grid gap-5 xl:grid-cols-[0.85fr_1.35fr]">
+    <div className="grid grid-cols-1 gap-5 xl:grid-cols-[0.85fr_1.35fr]">
       <form onSubmit={handleCreatePost} className="tactical-glass-card rounded-3xl p-5 shadow-[0_16px_44px_rgba(2,1,8,0.08)]">
         <div className="mb-5 flex items-start gap-3">
           <div className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[var(--brand)]/10 text-[var(--brand)]">
@@ -3297,7 +3335,7 @@ export default function ForumPage() {
           <span className="hidden group-open:inline">סגור ▴</span>
         </span>
       </summary>
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {([
           ['commander_opening', 'פתיחת מ״פ'],
           ['company_summary', 'סיכום פלוגתי'],
@@ -3389,7 +3427,7 @@ export default function ForumPage() {
             לא ניתן לפתוח דוח למחלקה בלי מ״מ/משתמש משויך. ניתן ליצור דוח ידנית עבור משתמש דרך "צור דוח עבור משתמש".
           </p>
           {canSeeAll && (
-            <div className="mx-auto mt-5 grid max-w-2xl gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-4 text-right lg:grid-cols-3">
+            <div className="mx-auto mt-5 grid grid-cols-1 max-w-2xl gap-3 rounded-3xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-4 text-right lg:grid-cols-3">
               <label className="block">
                 <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">צור דוח עבור משתמש</span>
                 <select value={selectedOwnerId} onChange={event => handleDailyOwnerChange(event.target.value)} className="command-select">
@@ -3478,7 +3516,7 @@ export default function ForumPage() {
         return (
           <div className="tactical-glass-card rounded-3xl p-5">
             <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">דיווח מפל״ג מקצועי</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {renderReadSection(User, 'שם', readContent.name, false, 'name')}
               {renderReadSection(FileText, 'התייחסות/דיווח', readContent.notes, true, 'notes')}
             </div>
@@ -3503,10 +3541,10 @@ export default function ForumPage() {
                 <span className="mr-auto text-sm font-bold text-[var(--text-muted-accessible)]">נוכחים / סד״כ בבסיס</span>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide, section.key))}
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {renderReadSection(Star, 'דגשי מ״פ', readContent.commander_closing, true, 'commander_closing')}
               {companyReadSections
                 .filter(section => section.key !== 'commander_closing')
@@ -3532,7 +3570,7 @@ export default function ForumPage() {
               <span className="mr-auto text-sm font-bold text-[var(--text-muted-accessible)]">נוכחים / סד״כ בבסיס</span>
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {squadReadSections.map(section => renderReadSection(section.icon, section.label, readContent[section.key], section.wide, section.key))}
           </div>
         </div>
@@ -3570,7 +3608,7 @@ export default function ForumPage() {
               {appliedCarryOver && !isReadView ? (
                 <div className="text-sm font-bold text-[var(--text-primary)]">
                   <span className="block font-semibold">מולא מהדוח של {formatSelectedDate(pendingCarryOver.report_date)}</span>
-                  <span className="text-[var(--text-muted-accessible)]">ערוך את מה שהשתנה ולחץ שמור. עד אז שום דבר לא נשמר.</span>
+                  <span className="text-[var(--text-muted-accessible)]">ערוך את מה שהשתנה ולחץ ״הגש לדרג הבא״. עד אז שום דבר לא נשמר ולא הוגש.</span>
                 </div>
               ) : (
                 <div className="text-sm font-bold text-[var(--text-primary)]">
@@ -3665,7 +3703,7 @@ export default function ForumPage() {
 
             <div className="tactical-glass-card rounded-3xl p-5">
               <h3 className="mb-4 text-lg font-semibold text-[var(--text-primary)]">{selectedNode.level === 'company' ? 'ריכוז פלוגתי מהמ״מים' : selectedNode.level === 'platoon' ? 'סיכום מ״מ / מחלקה' : 'דיווח מ״כ / כיתה'}</h3>
-              <div className="grid gap-4 lg:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {squadPrimaryFields.map(field => (
                   <label key={field.key} className="block">
                     <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">{field.label}</span>
@@ -3684,7 +3722,7 @@ export default function ForumPage() {
                   <span className="hidden group-open:inline">הסתר פרטים ▴</span>
                 </span>
               </summary>
-              <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 {squadSecondaryFields.map(field => (
                   <label key={field.key} className={field.wide ? 'block lg:col-span-2' : 'block'}>
                     <span className="mb-2 block text-sm font-semibold text-[var(--text-primary)]">{field.label}</span>
@@ -3724,6 +3762,12 @@ export default function ForumPage() {
             <span>{dailyError ?? dailySuccess}</span>
           </div>
         )}
+        {!dailyError && !dailySuccess && awaitsSubmit && (selectedReport?.status === 'draft' || selectedReport?.status === 'in_progress') && (
+          <div className="flex items-start gap-3 rounded-2xl border border-[var(--color-warning)]/25 bg-[var(--color-warning)]/10 px-4 py-3 text-sm font-bold text-[var(--color-warning)]">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+            <span>הדוח הזה עוד לא הוגש.</span>
+          </div>
+        )}
         <div className="tactical-glass-card flex flex-wrap items-center gap-2 rounded-3xl p-4">
             {selectedReport?.status === 'closed' && (
               <span className="inline-flex items-center gap-2 rounded-full border border-[var(--border-subtle)] bg-[var(--tactical-glass)] px-4 py-2 text-sm font-semibold text-[var(--text-primary)]">
@@ -3737,21 +3781,21 @@ export default function ForumPage() {
               </GlossyButton>
             )}
             {(selectedReport ? selectedReport.status !== 'closed' && selectedReport.status !== 'submitted' : canUseDraftFormForSelectedNode) && (
-              <GlossyButton variant="slate" onClick={() => void submitSelectedReport()} disabled={isDailySaving}>
+              <GlossyButton variant={awaitsSubmit ? 'orange' : 'slate'} onClick={() => void submitSelectedReport()} disabled={isDailySaving}>
                 <CheckCircle2 className="h-4 w-4" />
                 הגש לדרג הבא
               </GlossyButton>
             )}
             {isReadView ? (
-              <GlossyButton variant="orange" onClick={() => setIsEditingReport(true)} disabled={isDailySaving || isSelectedReportReadOnly || selectedReport?.status === 'closed'}>
+              <GlossyButton variant="slate" onClick={() => setIsEditingReport(true)} disabled={isDailySaving || isSelectedReportReadOnly || selectedReport?.status === 'closed'}>
                 <Pencil className="h-4 w-4" />
                 ערוך דוח
               </GlossyButton>
             ) : (
               <>
-                <GlossyButton variant="orange" onClick={() => void saveSelectedReport()} disabled={isDailySaving || isSelectedReportReadOnly || selectedReport?.status === 'closed'}>
+                <GlossyButton variant={awaitsSubmit && selectedReport?.status !== 'submitted' ? 'slate' : 'orange'} onClick={() => void saveSelectedReport()} disabled={isDailySaving || isSelectedReportReadOnly || selectedReport?.status === 'closed'}>
                   <Save className="h-4 w-4" />
-                  {isDailySaving ? 'שומר...' : 'שמור'}
+                  {isDailySaving ? 'שומר...' : awaitsSubmit && selectedReport?.status !== 'submitted' ? 'שמור טיוטה' : 'שמור'}
                 </GlossyButton>
                 {selectedReport && (
                   <GlossyButton
@@ -3875,12 +3919,12 @@ export default function ForumPage() {
       {dailySuccess && <div className="rounded-2xl border border-[var(--color-success)]/25 bg-[var(--color-success)]/10 px-4 py-3 text-sm font-bold text-[var(--color-success)]">{dailySuccess}</div>}
 
       {isDailyLoading ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SkeletonCard />
           <SkeletonCard />
         </div>
       ) : (
-        <div className={`grid gap-5 transition-[grid-template-columns] duration-300 ease-out ${isTreeCollapsed ? '' : 'xl:grid-cols-[0.42fr_1fr] xl:items-start'}`}>
+        <div className={`grid grid-cols-1 gap-5 transition-[grid-template-columns] duration-300 ease-out ${isTreeCollapsed ? '' : 'xl:grid-cols-[0.42fr_1fr] xl:items-start'}`}>
           {!isTreeCollapsed && (
           <aside className="tactical-glass-card rounded-3xl p-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-auto">
             <div className="mb-4 flex items-center gap-3 rounded-3xl border border-[var(--brand)]/20 bg-[var(--brand)]/10 p-4">

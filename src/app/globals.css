@@ -580,6 +580,11 @@ input:is([type='date'], [type='datetime-local'], [type='time']) {
   max-width: 100%;
 }
 
+/* Safari centers the value once the native look is off; text fields start at the right. */
+input::-webkit-date-and-time-value {
+  text-align: start;
+}
+
 /* Textareas that grow with their text (AutoGrowTextarea): no inner scrollbar
    while writing. Browsers without field-sizing (older Safari/iOS) get the same
    result from the component's JS fallback, which sets an inline height to the
@@ -717,6 +722,12 @@ option {
 .auth-dark-card span,
 .auth-dark-card label {
   color: #020108;
+}
+
+/* The rule above also reached the label inside "שלח קוד אימות": black on dark
+   green. !important because the night variant below sets its color that way. */
+.auth-dark-card button span {
+  color: inherit !important;
 }
 
 /* Night variant: keep the same gloss system while overriding legacy light utilities. */

@@ -67,3 +67,7 @@ test('date and time fields stay inside the form on iPhone Safari', () => {
   const css = read('src/app/globals.css');
   assert.match(css, /input:is\(\[type='date'\], \[type='datetime-local'\], \[type='time'\]\) \{[^}]*appearance: none;[^}]*min-width: 0;[^}]*max-width: 100%;/);
 });
+
+test('login: the label inside a button keeps the button color', () => {
+  assert.match(read('src/app/globals.css'), /\.auth-dark-card button span \{\s*color: inherit !important;/);
+});

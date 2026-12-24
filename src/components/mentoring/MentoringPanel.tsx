@@ -378,10 +378,10 @@ export function MentoringPanel() {
           setFocusTarget(mentee ? { mentee, entry: uuidParam(params, 'item') } : null);
         }}
       />
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
-        <MetricCard label="שיחות חניכה שתועדו" value={totalEntries} icon={ListChecks} tone="brand" />
-        <MetricCard label="בדיקה חוזרת דרושה" value={dueForCheck} icon={CalendarClock} tone="danger" />
-        <MetricCard label="עדיין ללא שיחת חניכה" value={neverMentored} icon={Sparkles} tone="info" />
+      <div className="grid grid-cols-3 gap-3 max-sm:gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <MetricCard label="שיחות חניכה שתועדו" value={totalEntries} icon={ListChecks} tone="brand" compact />
+        <MetricCard label="בדיקה חוזרת דרושה" value={dueForCheck} icon={CalendarClock} tone="danger" compact />
+        <MetricCard label="עדיין ללא שיחת חניכה" value={neverMentored} icon={Sparkles} tone="info" compact />
       </div>
 
       {success && (

@@ -1003,7 +1003,7 @@ export default function SchedulePage() {
         subtitle="מופעים, תרגילים ותזמונים מבצעיים לפי יום ושבוע"
       />
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-4 gap-3 max-sm:gap-2 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: 'היום', value: todayCount, icon: CalendarClock, hint: 'מופעים להיום' },
           { label: 'מחר', value: tomorrowCount, icon: Clock3, hint: 'תכנון מחר' },
@@ -1012,13 +1012,13 @@ export default function SchedulePage() {
         ].map((item) => {
           const Icon = item.icon;
           return (
-            <GlassCard key={item.label} className="flex items-center justify-between py-4">
+            <GlassCard key={item.label} className="flex items-center justify-between py-4 max-sm:flex-col max-sm:justify-center max-sm:p-2 max-sm:text-center">
               <div>
                 <p className="text-xs font-semibold text-[var(--text-muted-accessible)]">{item.label}</p>
-                <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)]">{item.value}</p>
-                <p className="mt-1 text-caption font-bold text-[var(--command-subtle)]">{item.hint}</p>
+                <p className="command-kpi mt-1 text-3xl text-[var(--text-primary)] max-sm:text-xl">{item.value}</p>
+                <p className="mt-1 text-caption font-bold text-[var(--command-subtle)] max-sm:hidden">{item.hint}</p>
               </div>
-              <Icon className="h-8 w-8 text-[var(--brand)]" />
+              <Icon className="h-8 w-8 text-[var(--brand)] max-sm:hidden" />
             </GlassCard>
           );
         })}
@@ -1249,24 +1249,28 @@ export default function SchedulePage() {
           </div>
 
           {activeTab === 'week' && (
-            <div className="overflow-x-auto pb-2">
-              <div className="grid min-w-[980px] grid-cols-7 gap-3">
+            <div className="pb-2 md:overflow-x-auto">
+              {/* Phones get the days one under the other; seven columns need 980px. */}
+              <div className="grid grid-cols-1 gap-3 md:min-w-[980px] md:grid-cols-7">
                 {weekColumns.map(column => (
                   <section
                     key={column.dateKey}
-                    className="min-h-80 rounded-3xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3"
+                    className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3 max-md:p-2 md:min-h-80"
                   >
-                    <div className="sticky top-0 z-10 -mx-1 rounded-2xl border border-[var(--brand)]/14 bg-[var(--tactical-strong-glass)] px-3 py-2 shadow-[0_10px_22px_rgba(2,1,8,0.05)]">
+                    <div className="sticky top-0 z-10 -mx-1 rounded-2xl border border-[var(--brand)]/14 bg-[var(--tactical-strong-glass)] px-3 py-2 shadow-[0_10px_22px_rgba(2,1,8,0.05)] max-md:mx-0 max-md:flex max-md:items-center max-md:gap-2">
                       <p className="text-sm font-semibold text-[var(--text-primary)]">{column.dayLabel}</p>
                       <p className="mt-0.5 font-mono text-xs font-semibold text-[var(--color-action-on-surface)]">{column.dateLabel}</p>
+                      {column.events.length === 0 && (
+                        <p className="ms-auto text-xs font-bold text-[var(--command-subtle)] md:hidden">אין מופעים</p>
+                      )}
                     </div>
 
                     {column.events.length === 0 ? (
-                      <p className="mt-4 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--tactical-glass)] p-3 text-center text-xs font-bold text-[var(--command-subtle)]">
+                      <p className="mt-4 rounded-2xl border border-dashed border-[var(--border-strong)] bg-[var(--tactical-glass)] p-3 text-center text-xs font-bold text-[var(--command-subtle)] max-md:hidden">
                         אין מופעים
                       </p>
                     ) : (
-                      <div className="mt-4 space-y-2">
+                      <div className="mt-4 space-y-2 max-md:mt-2">
                         {column.events.map(event => (
                           <button
                             key={event.id}

@@ -569,6 +569,17 @@ textarea {
   background: rgba(255, 255, 255, 0.96);
 }
 
+/* iPhone Safari draws date and time fields at their own native width, which
+   ignores width: 100% — "תאריך יעד" ran past the form and was cut off
+   (24.12.2026). Without the native look they follow the column; tapping still
+   opens the iPhone's date picker. */
+input:is([type='date'], [type='datetime-local'], [type='time']) {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  max-width: 100%;
+}
+
 /* Textareas that grow with their text (AutoGrowTextarea): no inner scrollbar
    while writing. Browsers without field-sizing (older Safari/iOS) get the same
    result from the component's JS fallback, which sets an inline height to the

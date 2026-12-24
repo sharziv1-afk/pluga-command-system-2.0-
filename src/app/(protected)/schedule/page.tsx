@@ -1003,7 +1003,7 @@ export default function SchedulePage() {
         subtitle="מופעים, תרגילים ותזמונים מבצעיים לפי יום ושבוע"
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           { label: 'היום', value: todayCount, icon: CalendarClock, hint: 'מופעים להיום' },
           { label: 'מחר', value: tomorrowCount, icon: Clock3, hint: 'תכנון מחר' },
@@ -1114,7 +1114,7 @@ export default function SchedulePage() {
         )}
 
         {isFormOpen && (
-          <form onSubmit={handleCreateEvent} className="grid gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
+          <form onSubmit={handleCreateEvent} className="grid grid-cols-1 gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
             <label className="space-y-1 lg:col-span-2">
               <span className="text-xs font-bold text-[var(--text-muted-accessible)]">כותרת</span>
               <input
@@ -1437,7 +1437,7 @@ export default function SchedulePage() {
               </div>
             )}
 
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
                 <p className="text-xs font-semibold text-[var(--command-subtle)]">התחלה</p>
                 <p className="mt-1 text-sm font-bold text-[var(--text-primary)]">{formatDateTime(selectedEvent.starts_at)}</p>
@@ -1557,7 +1557,7 @@ export default function SchedulePage() {
             </div>
           }
         >
-          <form id={EVENT_EDIT_FORM_ID} onSubmit={handleEditEvent} className="grid gap-4 lg:grid-cols-2">
+          <form id={EVENT_EDIT_FORM_ID} onSubmit={handleEditEvent} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
               {editEventError && (
                 <div className="rounded-2xl border border-[var(--color-danger)]/25 bg-[var(--color-danger)]/10 px-4 py-3 text-sm font-bold text-[var(--color-danger)] lg:col-span-2">
                   {editEventError}

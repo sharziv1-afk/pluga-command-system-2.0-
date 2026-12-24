@@ -28,7 +28,7 @@ test('forum: one close button, and buttons appear only when they apply', () => {
   const bar = forum.slice(forum.indexOf("{selectedReport?.status === 'closed' && ("), forum.indexOf('{canDeleteSelectedReport && ('));
   assert.equal((bar.match(/closeSelectedReport\(\)/g) ?? []).length, 1, '"סגור" and "אשר ושחרר" were the same action');
   assert.match(bar, /\{selectedReport\.status === 'submitted' \? 'אשר ושחרר' : 'סגור'\}/);
-  assert.match(bar, /\(selectedReport \? selectedReport\.status !== 'closed' && selectedReport\.status !== 'submitted' : canUseDraftFormForSelectedNode\) && \(\s*<GlossyButton variant="slate" onClick=\{\(\) => void submitSelectedReport\(\)\}/, 'no "הגש" on a report already submitted; shown on a new one too');
+  assert.match(bar, /\(selectedReport \? selectedReport\.status !== 'closed' && selectedReport\.status !== 'submitted' : canUseDraftFormForSelectedNode\) && \(\s*<GlossyButton variant=\{awaitsSubmit \? 'orange' : 'slate'\} onClick=\{\(\) => void submitSelectedReport\(\)\}/, 'no "הגש" on a report already submitted; shown on a new one too');
   assert.match(bar, /canSeeAll && selectedReport\.status === 'submitted' && \(\s*<GlossyButton variant="slate" onClick=\{\(\) => void returnSelectedReport\(\)\}/);
   assert.doesNotMatch(bar, /disabled=\{isDailySaving \|\| selectedReport\?\.status !== 'submitted'\}/, 'no greyed-out look-alikes');
 });

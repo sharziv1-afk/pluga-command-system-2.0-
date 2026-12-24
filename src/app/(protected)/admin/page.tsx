@@ -646,7 +646,7 @@ export default function AdminPage() {
         </span>
       </label>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <label className="block space-y-1.5">
           <span className="block text-caption font-semibold text-[var(--text-secondary)]">תפקיד</span>
           <select

@@ -527,7 +527,7 @@ export function ActivitiesBank() {
       )}
 
       {isLoading ? (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           <SkeletonCard />
           <SkeletonCard />
           <SkeletonCard />
@@ -539,7 +539,7 @@ export function ActivitiesBank() {
           description={activities.length === 0 ? 'הוסף את הפעילות הראשונה — משהו קצר שעבד לך עם החיילים.' : 'נסה סוג אחר או חיפוש אחר.'}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-3">
           {visible.map((activity, index) => {
             const style = CATEGORY_STYLE[activity.category] ?? CATEGORY_STYLE['אחר'];
             const Icon = style.icon;
@@ -820,7 +820,7 @@ function ActivityDetails({ activity, onDownload, downloadingId }: { activity: Ac
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
           <p className="flex items-center gap-1 text-xs font-bold text-[var(--command-subtle)]"><Clock className="h-3.5 w-3.5" />משך</p>
           <p className="mt-1 font-bold text-[var(--text-primary)]">כ־{durationLabel(activity.duration_minutes)}</p>

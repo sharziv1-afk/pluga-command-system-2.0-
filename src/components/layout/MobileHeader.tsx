@@ -18,7 +18,9 @@ export const MobileHeader: React.FC = () => {
       <div className="flex min-w-0 items-center gap-2">
         <img src="/brand/app-logo.png" alt="סמל גדוד 601" width={32} height={32} className="h-8 w-8 shrink-0 rounded-lg" />
         <span className="truncate text-sm font-bold text-[var(--text-primary)]">
-          המפקד {currentUser?.assigned_frame ? `· ${currentUser.assigned_frame}` : ''}
+          המפקד
+          {/* No room for it beside the five buttons on a phone: it showed as "…". */}
+          {currentUser?.assigned_frame && <span className="hidden sm:inline"> · {currentUser.assigned_frame}</span>}
         </span>
       </div>
 

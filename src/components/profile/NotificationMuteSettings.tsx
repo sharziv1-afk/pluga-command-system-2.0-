@@ -93,8 +93,8 @@ export function NotificationMuteSettings() {
                 >
                   <span
                     className={on
-                      ? 'absolute top-1 left-1 h-5 w-5 rounded-full bg-[#ffffff] shadow transition-all'
-                      : 'absolute top-1 right-1 h-5 w-5 rounded-full bg-[#ffffff] shadow transition-all'}
+                      ? 'absolute top-1 left-1 h-5 w-5 rounded-full bg-[#ffffff] shadow transition-transform'
+                      : 'absolute top-1 left-1 h-5 w-5 translate-x-5 rounded-full bg-[#ffffff] shadow transition-transform'}
                   />
                 </span>
               </button>

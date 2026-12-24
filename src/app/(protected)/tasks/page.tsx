@@ -986,7 +986,7 @@ export default function TasksPage() {
         </div>
       )}
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <GlassCard className="flex items-center justify-between">
           <div>
             <p className="text-xs font-bold text-[var(--text-muted-accessible)]">פתוחות</p>
@@ -1077,7 +1077,7 @@ export default function TasksPage() {
         )}
 
         {isFormOpen && (
-          <form onSubmit={handleCreateTask} className="grid gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
+          <form onSubmit={handleCreateTask} className="grid grid-cols-1 gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
             <label className="space-y-1 lg:col-span-2">
               <span className="text-xs font-bold text-[var(--text-muted-accessible)]">כותרת</span>
               <input
@@ -1231,7 +1231,7 @@ export default function TasksPage() {
       </GlassCard>
 
       {isLoading ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <SkeletonCard />
           <SkeletonCard />
         </div>
@@ -1246,7 +1246,7 @@ export default function TasksPage() {
           />
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {visibleTasks.map(task => {
             const metadata = getTaskMetadata(task);
             const taskStatus = statusOptions.includes(task.status as TaskStatus) ? (task.status as TaskStatus) : 'open';
@@ -1272,7 +1272,7 @@ export default function TasksPage() {
                   </div>
                 </div>
 
-                <div className="grid gap-3 text-sm sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
                     <p className="text-xs font-bold text-[var(--command-subtle)]">אחראי</p>
                     <p className="mt-1 font-bold text-[var(--text-primary)]">{task.assigneeName || 'טרם הוקצה'}</p>
@@ -1437,7 +1437,7 @@ export default function TasksPage() {
           </div>
         }
       >
-        <form id={TASK_EDIT_FORM_ID} onSubmit={handleEditTask} className="grid gap-4 lg:grid-cols-2">
+        <form id={TASK_EDIT_FORM_ID} onSubmit={handleEditTask} className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <label className="space-y-1 lg:col-span-2">
               <span className="text-xs font-bold text-[var(--text-muted-accessible)]">כותרת</span>
               <input

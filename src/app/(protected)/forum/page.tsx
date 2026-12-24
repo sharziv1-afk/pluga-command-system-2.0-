@@ -97,7 +97,8 @@ const reportLevelLabels: Record<ReportLevel, string> = {
 };
 type ReportStatus = 'draft' | 'in_progress' | 'submitted' | 'closed';
 // Why a save or submit stopped before it reached the server (audit log).
-type DailySaveBlockReason = 'save_in_flight' | 'scope_mismatch' | 'node_unavailable' | 'no_owner_mapping';
+type DailySaveBlockReason = 'save_in_flight' | 'scope_mismatch' | 'node_unavailable' | 'no_owner_mapping'
+  | 'identical_cancelled' | 'server_error' | 'timeout';
 type StaffRole = 'medic' | 'assistant_commander' | 'logistics_nco' | 'deputy_commander';
 
 
@@ -821,16 +822,25 @@ export default function ForumPage() {
   // and pressing again failed the same way. Tell the user what to do; the
   // text itself is kept on the device (draftBackup.ts) and comes back after
   // signing in again.
+  // Every failure is also recorded (recordSaveBlocked), and the message shows
+  // the server's own code: מחלקה 2, 25.12.2026 — a commander reported failed
+  // saves for days, and nothing on screen or in the log said what came back.
   const saveFailureMessage = async (failure: unknown, fallback: string) => {
     if (failure instanceof ClosedForumReportError) return failure.message;
-    if (failure instanceof SaveTimeoutError) return SAVE_TIMEOUT_MESSAGE;
+    if (failure instanceof SaveTimeoutError) {
+      recordSaveBlocked('timeout');
+      return SAVE_TIMEOUT_MESSAGE;
+    }
     try {
       const { data } = await withTimeout(supabase.auth.getSession(), 5_000);
       if (!data.session) return 'החיבור שלך לאתר פג. הטקסט שכתבת שמור במכשיר הזה — התחבר מחדש, פתח את הדוח, והוא יחזור לטופס.';
     } catch {
       /* unknown: keep the general message */
     }
-    return fallback;
+    const { code, message } = (failure ?? {}) as { code?: unknown; message?: unknown };
+    const serverCode = typeof code === 'string' && code ? code : null;
+    recordSaveBlocked('server_error', serverCode, typeof message === 'string' ? message.slice(0, 300) : null);
+    return serverCode ? `${fallback} (קוד ${serverCode})` : fallback;
   };
 
   // Close, reopen, return, delete and publish had no time limit: one request
@@ -2139,6 +2149,10 @@ export default function ForumPage() {
   // traced to the check that fired.
   const blockDailySave = (reason: DailySaveBlockReason, message: string) => {
     setDailyError(message);
+    recordSaveBlocked(reason);
+  };
+
+  function recordSaveBlocked(reason: DailySaveBlockReason, serverCode: string | null = null, serverMessage: string | null = null) {
     if (!dbProfile) return;
     void createAuditLog(supabase, {
       userId: dbProfile.id,
@@ -2150,6 +2164,8 @@ export default function ForumPage() {
       previousValue: null,
       newValue: {
         reason,
+        server_code: serverCode,
+        server_message: serverMessage,
         report_date: selectedDate,
         node_id: selectedNodeId,
         node_level: selectedNode?.level ?? null,
@@ -2158,7 +2174,7 @@ export default function ForumPage() {
         selected_scope: selectedDailyDraftScope,
       },
     });
-  };
+  }
 
   // Runs before any save or submit leaves the page. Returns false (with the
   // reason shown by the buttons) when it must not go ahead.
@@ -2420,7 +2436,11 @@ export default function ForumPage() {
         carryOverContentKeys,
       )
       && !window.confirm(`הדוח זהה לגמרי לדוח של ${formatSelectedDate(pendingCarryOver.report_date)} — לא שינית בו כלום. להגיש אותו ככה?\n\nכדי לעדכן: לחץ ביטול, ערוך את מה שהשתנה ואז הגש.`)
-    ) return;
+    ) {
+      // Cancelling used to leave the page as it was, without a word.
+      blockDailySave('identical_cancelled', 'הדוח לא הוגש. ערוך את מה שהשתנה ולחץ שוב "הגש לדרג הבא", או אשר בחלון כדי להגיש אותו כמו שהוא.');
+      return;
+    }
 
     // 06.12.2026: a report that opened filled from the previous one has no
     // row yet. "הגש" used to do nothing here (and was not even shown), so a

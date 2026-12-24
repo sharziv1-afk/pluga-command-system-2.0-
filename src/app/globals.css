@@ -902,15 +902,11 @@ option {
    for free), responsive shell helpers, safe areas, KPI type.
    ============================================================ */
 
-/* Exposes the two safe-area insets to JS via getComputedStyle, which cannot
-   read env() directly. providers.tsx needs both: iOS's innerHeight in a
-   home-screen-installed app excludes BOTH insets from its own count (not
-   just the one env(safe-area-inset-bottom) already covers for CSS
-   padding), confirmed by measurement — innerHeight + top + bottom equalled
-   screen.height exactly on the reporting device. */
+/* Exposes the top safe-area inset to JS via getComputedStyle, which cannot
+   read env() directly. providers.tsx needs it to size the app shell; see
+   src/lib/appViewportHeight.ts. */
 :root {
   --safe-area-top: env(safe-area-inset-top);
-  --safe-area-bottom: env(safe-area-inset-bottom);
 }
 
 /* Safe-area helpers (mobile bottom nav / sheets) */

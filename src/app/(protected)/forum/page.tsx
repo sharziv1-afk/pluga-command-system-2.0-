@@ -4062,7 +4062,7 @@ export default function ForumPage() {
             document.body,
           )}
 
-          <main ref={reportPanelRef} className="min-w-0 space-y-4">
+          <main ref={reportPanelRef} className="min-w-0 space-y-4 max-md:pb-14">
             {selectedNode && (
               <div className="tactical-glass-card rounded-3xl p-4">
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

@@ -453,15 +453,16 @@ export function ActivitiesBank() {
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <MetricCard label="פעילויות במאגר" value={activities.length} icon={Lightbulb} tone="brand" />
+      <div className="grid grid-cols-4 gap-3 max-sm:gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard label="פעילויות במאגר" value={activities.length} icon={Lightbulb} tone="brand" compact />
         <MetricCard
-          label={`קצרות — עד ${QUICK_MINUTES} דק׳`}
+          label={`עד ${QUICK_MINUTES} דק׳`}
           value={quickCount}
           icon={Timer}
           tone="info"
           onClick={() => setQuickOnly(current => !current)}
           active={quickOnly}
+          compact
         />
         <MetricCard
           label="קבצים להורדה"
@@ -470,8 +471,9 @@ export function ActivitiesBank() {
           tone="warning"
           onClick={() => setFilesOnly(current => !current)}
           active={filesOnly}
+          compact
         />
-        <MetricCard label="נוספו השבוע" value={newThisWeek} icon={Sparkles} tone="success" />
+        <MetricCard label="נוספו השבוע" value={newThisWeek} icon={Sparkles} tone="success" compact />
       </div>
 
       <GlassCard className="space-y-3">

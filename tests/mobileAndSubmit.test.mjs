@@ -80,4 +80,7 @@ test('phone: the number cards share one row, and the week stacks instead of scro
   for (const path of ['src/app/(protected)/tasks/page.tsx', 'src/app/(protected)/tracking/page.tsx', 'src/components/mentoring/MentoringPanel.tsx']) {
     assert.match(read(path), /grid grid-cols-3 gap-[34] max-sm:gap-2/, path);
   }
+  const activities = read('src/components/activities/ActivitiesBank.tsx');
+  assert.match(activities, /grid grid-cols-4 gap-3 max-sm:gap-2 sm:grid-cols-2 lg:grid-cols-4/);
+  assert.equal((activities.match(/<MetricCard\b[^]*?\/>/g) ?? []).filter(card => /\bcompact\b/.test(card)).length, 4);
 });

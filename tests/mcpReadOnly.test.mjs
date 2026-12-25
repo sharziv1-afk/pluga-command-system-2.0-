@@ -159,6 +159,12 @@ test('the endpoint requires a verified, active, approved profile', () => {
   assert.match(context, /Authorization: `Bearer \$\{token\}`/);
 });
 
+test('the endpoint opens no listening stream, so a request cannot hang until the platform limit', () => {
+  assert.match(route, /maxSubscriptions: 0,/);
+  assert.match(route, /capabilities: \{ tools: \{ listChanged: false \} \}/);
+  assert.match(route, /export const maxDuration = 60;/);
+});
+
 test('consent requires a signed-in, approved profile and returns to the client explicitly', () => {
   assert.match(consent, /getAuthorizationDetails\(authorizationId\)/);
   assert.match(consent, /window\.location\.replace\(`\/login\?next=/);

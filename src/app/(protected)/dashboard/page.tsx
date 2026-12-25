@@ -1220,7 +1220,7 @@ function SectionHeader({
         <h2 className="text-sm font-semibold text-[var(--text-primary)]">{title}</h2>
       </div>
       {actionHref && actionLabel && (
-        <Link href={actionHref} className="rounded-xl border border-[var(--border-strong)] bg-[var(--tactical-glass)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--action)]/30 hover:bg-[var(--action)]/10">
+        <Link href={actionHref} className="touch-target inline-flex shrink-0 items-center justify-center rounded-xl border border-[var(--border-strong)] bg-[var(--tactical-glass)] px-3 py-2 text-xs font-semibold text-[var(--text-primary)] transition hover:border-[var(--action)]/30 hover:bg-[var(--action)]/10">
           {actionLabel}
         </Link>
       )}

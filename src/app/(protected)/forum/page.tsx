@@ -525,6 +525,21 @@ export default function ForumPage() {
   // role default (commanders start collapsed, everyone else starts expanded).
   const [groupToggles, setGroupToggles] = useState<Record<string, boolean>>({});
   const [isTreeCollapsed, setIsTreeCollapsed] = useState(false);
+  const [isToggleOverList, setIsToggleOverList] = useState(false);
+  // Watches the bottom-left corner, where the floating toggle sits: while the
+  // role list is there, the toggle would cover a platoon's status.
+  const watchRoleList = useCallback((list: HTMLElement | null) => {
+    if (!list) return;
+    const observer = new IntersectionObserver(
+      entries => setIsToggleOverList(entries[entries.length - 1].isIntersecting),
+      { rootMargin: '-75% -70% 0px 0px' },
+    );
+    observer.observe(list);
+    return () => {
+      observer.disconnect();
+      setIsToggleOverList(false);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -4065,7 +4080,7 @@ export default function ForumPage() {
       ) : (
         <div className={`grid grid-cols-1 gap-5 transition-[grid-template-columns] duration-300 ease-out ${isTreeCollapsed ? '' : 'xl:grid-cols-[0.42fr_1fr] xl:items-start'}`}>
           {!isTreeCollapsed && (
-          <aside className="tactical-glass-card rounded-3xl p-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-auto">
+          <aside ref={watchRoleList} className="tactical-glass-card rounded-3xl p-4 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-auto">
             <div className="mb-4 flex items-center gap-3 rounded-3xl border border-[var(--brand)]/20 bg-[var(--brand)]/10 p-4">
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-semibold text-[var(--text-primary)]">סדר פורום מוביל</h2>
@@ -4167,12 +4182,13 @@ export default function ForumPage() {
             // button only exists at the TOP of the role list, which on mobile
             // (and even on a tall desktop list) scrolls out of reach — a
             // persistent floating toggle stays reachable regardless of scroll
-            // position, on any screen size.
+            // position, on any screen size. It steps aside only while the list
+            // itself is under it (see watchRoleList).
             <button
               type="button"
               onClick={toggleTreeCollapsed}
               aria-label={isTreeCollapsed ? 'הצג את רשימת בעלי התפקידים' : 'קפל את רשימת בעלי התפקידים'}
-              className="fixed bottom-24 left-4 z-40 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-2xl border border-[var(--brand)]/25 bg-[var(--surface)] px-3 py-3 sm:px-4 text-sm font-semibold text-[var(--color-action-on-surface)] shadow-[0_14px_32px_rgba(2,1,8,0.16)] transition hover:bg-[var(--action)]/10 md:bottom-6 md:left-6"
+              className={`fixed bottom-24 left-4 z-40 flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-2xl border border-[var(--brand)]/25 bg-[var(--surface)] px-3 py-3 sm:px-4 text-sm font-semibold text-[var(--color-action-on-surface)] shadow-[0_14px_32px_rgba(2,1,8,0.16)] transition hover:bg-[var(--action)]/10 md:bottom-6 md:left-6 ${isToggleOverList ? 'invisible' : ''}`}
             >
               {isTreeCollapsed ? <PanelRightOpen className="h-4 w-4" /> : <PanelRightClose className="h-4 w-4" />}
               {/* Icon-only on phones, where the label covered report text. */}

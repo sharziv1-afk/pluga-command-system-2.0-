@@ -10,6 +10,7 @@ import { MobileHeader } from '@/components/layout/MobileHeader';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { InstallHint } from '@/components/layout/InstallHint';
 import { NotificationActionBar } from '@/components/layout/NotificationActionBar';
+import { PushNotice } from '@/components/layout/PushNotice';
 import { PageTransition } from '@/components/layout/PageTransition';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { PageSkeleton } from '@/components/ui/Skeleton';
@@ -143,6 +144,7 @@ export default function ProtectedLayout({ children }: Readonly<{ children: React
             </div>
           ) : (
             <>
+              <PushNotice />
               <NotificationActionBar />
               <PageTransition>{children}</PageTransition>
             </>

@@ -8,6 +8,7 @@ import {
   fitText,
   forumPdfFileName,
   layoutForumPdf,
+  submissionSummary,
   wrapText,
 } from '../src/lib/forum/pdfExport.ts';
 
@@ -233,4 +234,68 @@ test('the forum page fills the template from the reports, and the phone gets the
   // Exporting reads the report; it never writes one.
   const exportFn = page.slice(page.indexOf('const exportForumPdf = async'), page.indexOf('const sharePendingPdf = async'));
   assert.doesNotMatch(exportFn, /\.from\(|\.update\(|\.insert\(|\.upsert\(/);
+});
+
+// 25.12.2026: on the iPad, who handed in and who is missing at a glance, clear
+// row names and more room between the writing lines.
+const withStatuses = (platoons, staff) => {
+  const base = model();
+  return {
+    ...base,
+    platoonRows: base.platoonRows.map((row, i) => ({ ...row, status: platoons[i] })),
+    staffBoxes: base.staffBoxes.map((box, i) => ({ ...box, status: staff[i] })),
+  };
+};
+
+test('who handed in, who is in draft and who is missing: at the top of both pages and on each slot', () => {
+  const pages = layoutForumPdf(withStatuses(['submitted', 'missing', 'submitted', 'draft'], ['submitted', 'submitted', 'missing', 'submitted']), measure);
+  for (const page of pages) {
+    const all = texts(page);
+    assert.ok(all.includes('הוגשו 5 מתוך 8'));
+    assert.ok(all.includes('חסרים: מחלקה 2, משה״ד'));
+    assert.ok(all.includes('בטיוטה: מחלקה 4'));
+  }
+  const count = (page, word) => texts(page).filter((t) => t === word).length;
+  assert.deepEqual(['הוגש', 'טיוטה', 'חסר'].map((word) => count(pages[0], word)), [3, 0, 1]);
+  assert.deepEqual(['הוגש', 'טיוטה', 'חסר'].map((word) => count(pages[1], word)), [2, 1, 1]);
+  const done = submissionSummary(withStatuses(Array(4).fill('submitted'), Array(4).fill('submitted')));
+  assert.deepEqual(done, { title: 'כל 8 הדוחות הוגשו', missing: '', draft: '' });
+});
+
+test('without statuses nothing is said about who is missing', () => {
+  assert.equal(submissionSummary(model()), null);
+  for (const page of layoutForumPdf(model(), measure)) {
+    assert.ok(!texts(page).some((t) => /הוגש|חסר|טיוטה/.test(t)));
+  }
+});
+
+test('the strip stays between the emblem and the banner, above the table, whoever is missing', () => {
+  const kinds = ['submitted', 'draft', 'missing'];
+  for (let code = 0; code < 3 ** 8; code += 7) {
+    const pick = Array.from({ length: 8 }, (_, i) => kinds[Math.floor(code / 3 ** i) % 3]);
+    const summary = submissionSummary(withStatuses(pick.slice(0, 4), pick.slice(4)));
+    const lines = [summary.missing, summary.draft].filter(Boolean).flatMap((value) => wrapText(value, 208, 8.5, true, measure));
+    assert.ok(lines.length <= 3, `${lines.length} lines: ${lines.join(' | ')}`);
+  }
+  const page = layoutForumPdf(withStatuses(Array(4).fill('missing'), Array(4).fill('draft')), measure)[0];
+  for (const op of page) {
+    if (op.kind === 'text' && /^(הוגשו|חסרים|בטיוטה)/.test(op.text)) {
+      assert.ok(op.y < 84 && op.x < PAGE_WIDTH / 2 - 100, op.text);
+      assert.ok(op.x - measure(op.text, op.size) > 96, 'clear of the emblem');
+    }
+  }
+});
+
+test('writing lines are a notebook\'s width apart, and the row names are bold', () => {
+  const page = layoutForumPdf(model(), measure)[1];
+  const ys = [...new Set(rules(page).map((op) => op.y1))].sort((a, b) => a - b);
+  assert.equal(Math.round(ys[1] - ys[0]), 20);
+  assert.equal(page.find((op) => op.kind === 'text' && op.text === 'מחלקה 1').bold, true);
+});
+
+test('the page marks submissions only when it surely holds the day\'s reports', () => {
+  const page = readFileSync('src/app/(protected)/forum/page.tsx', 'utf8');
+  assert.match(page, /const knowsSubmissions = canSeeAll && !isOfflineDaily && loadedDailyScope\.current !== null;/);
+  assert.match(page, /if \(!knowsSubmissions\) return undefined;/);
+  assert.match(page, /report\.status === 'submitted' \|\| report\.status === 'closed' \? 'submitted' : 'draft'/);
 });

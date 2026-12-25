@@ -14,17 +14,24 @@
 // schedules…) goes on a last page — only if there is any text at all — and so
 // does the full text of a cell too long to fit even at the smallest size.
 //
+// Who handed in and who is missing shows at a glance (25.12.2026): a strip
+// beside the banner, and a mark on each platoon and staff box. It covers the
+// slots the page gives a status, so a box can also go without one.
+//
 // Pure and import-free: the page builds the model, this lays it out, the
 // browser draws it on a canvas (pdfRender.ts: Hebrew shaping and RTL) and
 // the JPEG pages are packed into a PDF here, with no PDF library.
 
-export type ForumPdfRow = { label: string; sublabel?: string; cells: string[] };
+/** Where a report stands: handed in, written but not handed in, or not there. */
+export type ForumPdfStatus = 'submitted' | 'draft' | 'missing';
+export type ForumPdfRow = { label: string; sublabel?: string; cells: string[]; status?: ForumPdfStatus };
 export type ForumPdfBox = {
   title: string;
   body: string;
   /** On the extra page: the section it is listed under ("מפל״ג", "מ״פ",
    * "מחלקה 2"…). The page is ordered by section, each under its heading. */
   group?: string;
+  status?: ForumPdfStatus;
 };
 
 /** The extra-page section of the company commander's own texts. */
@@ -59,6 +66,9 @@ export const COLORS = {
   header: '#DCD6B5',
   rule: '#B9B293',
   muted: '#5B5A48',
+  submitted: '#2E6B34',
+  draft: '#8A5A00',
+  missing: '#A3271B',
   camo: ['#4B5A30', '#6F7B45', '#98A06A', '#39442A', '#828B57'],
 } as const;
 
@@ -72,7 +82,8 @@ export const LAYOUT = {
   /** Body text shrinks from the first size to the last before it is cut. */
   bodySizes: [9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5],
   lineHeightRatio: 1.28,
-  writingGap: 15,
+  /** About 7 mm on A4, as in a notebook: room for handwriting. */
+  writingGap: 20,
   boxTitleSize: 12,
   sectionGap: 10,
 } as const;
@@ -190,6 +201,33 @@ function seeded(seed: number) {
   };
 }
 
+const STATUS_LABELS: Record<ForumPdfStatus, string> = { submitted: 'הוגש', draft: 'טיוטה', missing: 'חסר' };
+
+/** The strip beside the banner: its right edge, width and text size. */
+const STRIP = { right: PAGE_WIDTH / 2 - 108, width: 208, titleSize: 12, size: 8.5 } as const;
+
+/**
+ * Who handed in and who did not, in words, for the top of the two template
+ * pages. Empty when the model carries no statuses (the page leaves them out
+ * when it cannot be sure it holds every report).
+ */
+export function submissionSummary(model: Pick<ForumPdfModel, 'platoonRows' | 'staffBoxes'>): { title: string; missing: string; draft: string } | null {
+  const slots = [
+    ...model.platoonRows.map(({ label, status }) => ({ label, status })),
+    ...model.staffBoxes.map(({ title, status }) => ({ label: title, status })),
+  ].filter((slot) => slot.status);
+  if (slots.length === 0) return null;
+  const names = (status: ForumPdfStatus) => slots.filter((slot) => slot.status === status).map((slot) => slot.label).join(', ');
+  const submitted = slots.filter((slot) => slot.status === 'submitted').length;
+  const missing = names('missing');
+  const draft = names('draft');
+  return {
+    title: submitted === slots.length ? `כל ${slots.length} הדוחות הוגשו` : `הוגשו ${submitted} מתוך ${slots.length}`,
+    missing: missing && `חסרים: ${missing}`,
+    draft: draft && `בטיוטה: ${draft}`,
+  };
+}
+
 const hasText = (text: string | undefined | null) => Boolean(text && text.trim());
 
 /**
@@ -220,6 +258,35 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
   };
   const line = (x1: number, y1: number, x2: number, y2: number, color: string = COLORS.frame, lineWidth = 1) => {
     ops.push({ kind: 'line', x1, y1, x2, y2, color, width: lineWidth });
+  };
+
+  // A dot and the word, so it reads without the colour too: full when handed
+  // in, a ring when not. Centred on x, or with its left edge at x.
+  const statusMark = (status: ForumPdfStatus, x: number, y: number, align: 'center' | 'left') => {
+    const label = STATUS_LABELS[status];
+    const size = 9.5;
+    const labelWidth = measure(label, size, true);
+    const dot = 6;
+    const markLeft = align === 'left' ? x : x - (labelWidth + dot + 4) / 2;
+    text(label, markLeft + labelWidth, y, size, true, COLORS[status]);
+    ops.push({
+      kind: 'rect', x: markLeft + labelWidth + 4, y: y - dot - 0.5, w: dot, h: dot, radius: dot / 2,
+      stroke: COLORS[status], lineWidth: 1.2, ...(status === 'submitted' ? { fill: COLORS.submitted } : {}),
+    });
+  };
+
+  const summary = submissionSummary(model);
+  const summaryStrip = () => {
+    if (!summary) return;
+    let y = 38;
+    text(summary.title, STRIP.right, y, STRIP.titleSize, true, summary.missing || summary.draft ? COLORS.ink : COLORS.submitted);
+    for (const [value, color] of [[summary.missing, COLORS.missing], [summary.draft, COLORS.draft]] as const) {
+      if (!value) continue;
+      for (const textLine of wrapText(value, STRIP.width, STRIP.size, true, measure)) {
+        y += 12;
+        text(textLine, STRIP.right, y, STRIP.size, true, color);
+      }
+    }
   };
 
   const startPage = (sheetTitle: string) => {
@@ -289,13 +356,15 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
     const columnRight = (index: number) => right - L.labelWidth - index * fieldWidth;
 
     ops.push({ kind: 'rect', x: left, y: top, w: width, h: L.headerHeight, fill: COLORS.header });
-    ops.push({ kind: 'rect', x: left, y: top, w: width, h: tableBottom - top, stroke: COLORS.frame, lineWidth: 1.6 });
+    // The names of the rows stand out from what is written beside them.
+    ops.push({ kind: 'rect', x: right - L.labelWidth, y: top + L.headerHeight, w: L.labelWidth, h: tableBottom - top - L.headerHeight, fill: COLORS.header });
     line(left, top + L.headerHeight, right, top + L.headerHeight, COLORS.frame, 1.4);
     rows.forEach((_, index) => {
       if (index > 0) line(left, top + L.headerHeight + index * rowHeight, right, top + L.headerHeight + index * rowHeight, COLORS.frame, 1.2);
     });
     line(right - L.labelWidth, top, right - L.labelWidth, tableBottom, COLORS.frame, 1.2);
     for (let i = 1; i < columnCount; i += 1) line(columnRight(i), top, columnRight(i), tableBottom, COLORS.frame, 1);
+    ops.push({ kind: 'rect', x: left, y: top, w: width, h: tableBottom - top, stroke: COLORS.frame, lineWidth: 1.6 });
 
     // Headers: bold, centred, wrapped to two lines when needed.
     const headerCell = (label: string, cellRight: number, cellWidth: number) => {
@@ -312,7 +381,8 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       const rowBottom = rowTop + rowHeight;
       const centre = right - L.labelWidth / 2;
       const labelY = rowTop + rowHeight / 2 + (row.sublabel ? 0 : 5);
-      text(row.label, centre, labelY, 13, false, COLORS.ink, 'center');
+      text(row.label, centre, labelY, 13, true, COLORS.ink, 'center');
+      if (row.status) statusMark(row.status, centre, labelY - 20, 'center');
       if (row.sublabel) text(row.sublabel, centre, labelY + 14, 9, false, COLORS.muted, 'center');
       row.cells.forEach((cell, columnIndex) => {
         const cellRight = columnRight(columnIndex);
@@ -330,6 +400,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
       const boxLeft = boxRight - boxWidth;
       if (index > 0) line(boxRight, top, boxRight, boxesBottom, COLORS.frame, 1.2);
       text(item.title, boxRight - 10, top + 20, L.boxTitleSize, true);
+      if (item.status) statusMark(item.status, boxLeft + 10, top + 19, 'left');
       // A box is wide: a long list runs in columns side by side, small
       // (the iPad zooms — מ״פ, 28.11.2026), rather than one long thin column.
       body(item.body, boxLeft + 6, boxRight - 6, top + 26, boxesBottom, item.title, group, boxWidth > 300 ? 3 : 2);
@@ -338,6 +409,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
 
   // 1. מפל״ג.
   startPage('פורום מוביל');
+  summaryStrip();
   const staffTableBottom = L.tableTop + L.headerHeight + 76;
   table([model.staffRow], L.tableTop, staffTableBottom);
   const staffBoxesTop = staffTableBottom + L.sectionGap + 6;
@@ -347,6 +419,7 @@ export function layoutForumPdf(model: ForumPdfModel, measure: Measure): LaidOutP
 
   // 2. The platoons.
   startPage('פורום מוביל');
+  summaryStrip();
   table(model.platoonRows, L.tableTop, bottom);
 
   // 3. Everything else with text, in two columns side by side, small (the

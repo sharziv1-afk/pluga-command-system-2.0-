@@ -35,11 +35,9 @@
   --color-surface-muted: #eef1f5;
   --color-text-primary: #020108;
   --color-text-secondary: #475467;
-  /* #566072 since 25.12.2026 (green notes needed more). Before it #616b7d, not
-     #667085: the old value measured 4.95:1 on --surface but only
-     4.39:1 on --surface-muted, and the app pairs muted text with muted panels
-     in six places (sidebar role line, StatusBadge "בוטל", low-priority pills,
-     relative-time badges). This passes AA on both: 5.37:1 and 4.74:1. */
+  /* Muted text also sits on muted panels and on the green notes, where #667085
+     (4.39:1 and less) and #616b7d (4.02:1) fail AA. #566072 is 4.74:1 on the
+     darkest of them (site check, 25.12.2026). */
   --color-text-muted: #566072;
   --color-border-subtle: rgba(2, 1, 8, 0.08);
   --color-border-strong: rgba(2, 1, 8, 0.14);

@@ -17,9 +17,11 @@ export const PageHeader: React.FC<PageHeaderProps> = ({
   actions,
 }) => {
   return (
-    <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
+    <div className="mb-6 flex flex-col justify-between gap-4 max-md:mb-4 max-md:gap-3 md:flex-row md:items-end">
       <div className="min-w-0">
-        <div className="text-caption mb-2 flex items-center gap-1.5 font-semibold text-[var(--text-muted-accessible)]">
+        {/* Not on phones: it repeats the title right below it, and there the
+            top bar already names the app. */}
+        <div className="text-caption mb-2 flex items-center gap-1.5 font-semibold text-[var(--text-muted-accessible)] max-md:hidden">
           <Shield className="h-3.5 w-3.5 text-[var(--color-action-on-surface)]" />
           <span>{category}</span>
           <span aria-hidden>·</span>

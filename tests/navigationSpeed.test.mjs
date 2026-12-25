@@ -38,3 +38,14 @@ test('moving between pages shows a skeleton at once', () => {
   assert.match(loading, /aria-busy="true"/);
   assert.doesNotMatch(loading, /'use client'/, 'a server component: no extra JS for the fallback');
 });
+
+test('phone: the loading frame has the shape of the page, and the page title is written once', () => {
+  const skeleton = readFileSync('src/components/ui/Skeleton.tsx', 'utf8');
+  assert.match(skeleton, /grid grid-cols-4 gap-3 max-sm:gap-2/, 'one row of cards, as on the pages');
+  for (const path of ['src/app/(protected)/loading.tsx', 'src/app/(protected)/layout.tsx']) {
+    assert.match(readFileSync(path, 'utf8'), /<PageSkeleton \/>/, path);
+  }
+  const header = readFileSync('src/components/layout/PageHeader.tsx', 'utf8');
+  assert.match(header, /max-md:hidden">\s*<Shield/);
+  assert.match(header, /<h1 [^>]*>\{title\}<\/h1>/);
+});

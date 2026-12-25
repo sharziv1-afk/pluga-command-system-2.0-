@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CalendarClock,
@@ -42,6 +43,7 @@ import { formatDate, formatDateTime, formatTime } from '@/lib/datetime';
 import { toDbProfile } from '@/lib/dbProfile';
 import { taskUnitIdFor } from '@/lib/taskVisibility';
 import { clearTaskDraft, peekTaskDraft } from '@/lib/taskDraft';
+import { sortMineFirst } from '@/lib/taskOrder';
 import { PERSONAL_TASK_CATEGORY, assigneeForCategoryChange, taskCategoryOptions } from '@/lib/taskCategories';
 import {
   checklistFromLines,
@@ -59,6 +61,12 @@ type TaskPriority = 'רגילה' | 'חשובה' | 'דחופה' | 'קריטית';
 
 const TASK_EDIT_FORM_ID = 'task-edit-form';
 type TaskTab = 'all' | 'mine' | 'assigned' | 'open' | 'in_progress' | 'completed';
+/** The bar after "בוצע": undo while it shows. */
+type DoneNotice =
+  | { state: 'done'; taskId: string; title: string; previous: TaskStatus }
+  | { state: 'undone'; title: string }
+  | { state: 'failed' };
+const DONE_NOTICE_MS = 10_000;
 type TaskQuickFilter = 'none' | 'mine' | 'urgent' | 'stuck';
 
 
@@ -178,6 +186,8 @@ export default function TasksPage() {
   const { currentUser, isLoading: isContextLoading, refreshProfile } = useApp();
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksTruncated, setTasksTruncated] = useState(false);
+  const [loadedAt, setLoadedAt] = useState(0);
+  const [doneNotice, setDoneNotice] = useState<DoneNotice | null>(null);
   const [assignableUsers, setAssignableUsers] = useState<TaskUser[]>([]);
   const [eventOptions, setEventOptions] = useState<EventOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -243,6 +253,7 @@ export default function TasksPage() {
 
     setIsLoading(true);
     setError(null);
+    setLoadedAt(Date.now());
 
     if (!navigator.onLine) {
       const cached = await cacheGet<TaskView[]>(TASKS_CACHE_KEY);
@@ -444,6 +455,12 @@ export default function TasksPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dbProfile?.id]);
 
+  useEffect(() => {
+    if (!doneNotice) return;
+    const timer = window.setTimeout(() => setDoneNotice(null), DONE_NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [doneNotice]);
+
   const tabCounts = useMemo(() => {
     const counts: Partial<Record<TaskTab, number>> = {};
     for (const tab of taskTabs) counts[tab.id] = tasks.filter(task => filterTaskByTab(task, tab.id, dbProfile?.id)).length;
@@ -451,11 +468,14 @@ export default function TasksPage() {
   }, [tasks, dbProfile?.id]);
 
   const visibleTasks = useMemo(
-    () => tasks.filter(task => (
-      filterTaskByTab(task, activeTab, dbProfile?.id)
-      && filterTaskByQuickFilter(task, quickFilter, dbProfile?.id)
-    )),
-    [activeTab, quickFilter, tasks, dbProfile?.id],
+    () => {
+      const shown = tasks.filter(task => (
+        filterTaskByTab(task, activeTab, dbProfile?.id)
+        && filterTaskByQuickFilter(task, quickFilter, dbProfile?.id)
+      ));
+      return canSeeAll ? shown : sortMineFirst(shown, dbProfile?.id, loadedAt);
+    },
+    [activeTab, quickFilter, tasks, dbProfile?.id, canSeeAll, loadedAt],
   );
 
   const editAssigneeOptions = useMemo(() => {
@@ -861,8 +881,9 @@ export default function TasksPage() {
     }
   };
 
-  const handleStatusChange = async (task: TaskView, nextStatus: TaskStatus) => {
-    if (!dbProfile || isTaskWritePending || task.status === nextStatus || !canUpdateTaskStatus(task)) return;
+  // Returns whether the new status was saved. "quiet" leaves the message to the caller.
+  const handleStatusChange = async (task: TaskView, nextStatus: TaskStatus, quiet = false): Promise<boolean> => {
+    if (!dbProfile || isTaskWritePending || task.status === nextStatus || !canUpdateTaskStatus(task)) return false;
 
     const oldStatus = task.status;
     setUpdatingTaskId(task.id);
@@ -883,11 +904,11 @@ export default function TasksPage() {
     if (updateError) {
       logSupabaseError('Task status update failed', updateError);
       setError('לא ניתן לעדכן את סטטוס המשימה כרגע. נסה שוב בעוד רגע.');
-      return;
+      return false;
     }
     if (!didRowsUpdate(updatedRows)) {
       setError('לא ניתן לעדכן את סטטוס המשימה — אין לך הרשאה לכך, או שהמשימה השתנתה. רענן ונסה שוב.');
-      return;
+      return false;
     }
 
     void createAuditLog(supabase, {
@@ -912,13 +933,35 @@ export default function TasksPage() {
         }
         : item
     )));
-    setSuccess('סטטוס המשימה עודכן.');
+    if (!quiet) setSuccess('סטטוס המשימה עודכן.');
+    return true;
     } catch (updateError) {
       logSupabaseError('Task status update failed unexpectedly', updateError);
       setError('לא ניתן לעדכן את סטטוס המשימה כרגע. נסה שוב בעוד רגע.');
+      return false;
     } finally {
       setUpdatingTaskId(null);
     }
+  };
+
+  // One tap on a task of mine, and one tap back to the status it had.
+  const handleMarkDone = async (task: TaskView) => {
+    const previous = task.status as TaskStatus;
+    setDoneNotice(null);
+    const saved = await handleStatusChange(task, 'completed', true);
+    setDoneNotice(saved ? { state: 'done', taskId: task.id, title: task.title, previous } : { state: 'failed' });
+  };
+
+  const handleUndoDone = async () => {
+    if (doneNotice?.state !== 'done') return;
+    const task = tasks.find(item => item.id === doneNotice.taskId);
+    // Changed again meanwhile (picker, refresh): there is nothing to undo.
+    if (!task || task.status !== 'completed') {
+      setDoneNotice(null);
+      return;
+    }
+    const undone = await handleStatusChange(task, doneNotice.previous, true);
+    setDoneNotice(undone ? { state: 'undone', title: doneNotice.title } : { state: 'failed' });
   };
 
   const handleDeleteTask = async (task: TaskView) => {
@@ -1065,7 +1108,7 @@ export default function TasksPage() {
               </button>
             ))}
             <span className="self-center text-xs font-bold text-[var(--text-muted-accessible)]">
-              מציג {visibleTasks.length} מתוך {tasks.length} משימות
+              מציג {visibleTasks.length} מתוך {tasks.length} משימות{!canSeeAll && ' · שלי קודם, לפי דחיפות'}
             </span>
             {tasksTruncated && (
               <span role="status" className="self-center text-xs font-bold text-[var(--color-warning)]">
@@ -1282,6 +1325,7 @@ export default function TasksPage() {
             const checklist = readChecklist(task.metadata);
             const progress = checklistProgress(checklist);
             const canTick = canTickChecklist(task);
+            const canMarkDone = task.assigned_to === dbProfile?.id && canUpdate && taskStatus !== 'completed' && taskStatus !== 'cancelled';
 
             return (
               <GlassCard key={task.id} data-item-id={task.id} className="space-y-4">
@@ -1297,6 +1341,20 @@ export default function TasksPage() {
                     </span>
                   </div>
                 </div>
+
+                {canMarkDone && (
+                  <GlossyButton
+                    variant="orange"
+                    size="lg"
+                    onClick={() => void handleMarkDone(task)}
+                    disabled={isTaskWritePending}
+                    aria-label={`סמן כבוצע: ${task.title}`}
+                    className="w-full sm:w-auto"
+                  >
+                    {updatingTaskId === task.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
+                    בוצע
+                  </GlossyButton>
+                )}
 
                 <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
                   <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--tactical-glass)] p-3">
@@ -1602,6 +1660,26 @@ export default function TasksPage() {
         destructive
         loading={!!deletingTaskId}
       />
+
+      {doneNotice && createPortal(
+        <div
+          role="status"
+          dir="rtl"
+          className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 shadow-[var(--shadow-lg)]"
+        >
+          <p className={`min-w-0 flex-1 text-sm font-bold ${doneNotice.state === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--text-primary)]'}`}>
+            {doneNotice.state === 'failed'
+              ? 'העדכון לא נשמר. נסה שוב.'
+              : `${doneNotice.state === 'done' ? 'בוצע' : 'הוחזר'}: ${doneNotice.title}`}
+          </p>
+          {doneNotice.state === 'done' && (
+            <GlossyButton variant="slate" onClick={() => void handleUndoDone()} disabled={isTaskWritePending}>
+              ביטול
+            </GlossyButton>
+          )}
+        </div>,
+        document.body,
+      )}
     </div>
   );
 }

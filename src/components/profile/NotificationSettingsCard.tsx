@@ -13,6 +13,8 @@ import {
   sendTestPush,
   type PushSupport,
 } from '@/lib/push/client';
+import { rememberPushChoice } from '@/lib/push/notice';
+import { useApp } from '@/lib/context/AppContext';
 
 type DeviceState = 'checking' | 'on' | 'off' | 'blocked';
 
@@ -28,6 +30,7 @@ const IOS_INSTALL_STEPS = [
  * Notifications themselves arrive from stage 2 on (docs/NOTIFICATIONS.md).
  */
 export function NotificationSettingsCard() {
+  const { currentUser } = useApp();
   const [support, setSupport] = useState<PushSupport | null>(null);
   const [device, setDevice] = useState<DeviceState>('checking');
   const [isWorking, setIsWorking] = useState(false);
@@ -54,6 +57,7 @@ export function NotificationSettingsCard() {
     setMessage(null);
     try {
       const result = await enablePush();
+      if (result === 'enabled' && currentUser) rememberPushChoice(currentUser.id, 'on');
       if (result === 'enabled') setMessage({ tone: 'ok', text: 'ההתראות הופעלו במכשיר הזה. אפשר לשלוח התראת בדיקה.' });
       else if (result === 'denied') setMessage({ tone: 'error', text: 'לא ניתן אישור להתראות. אפשר לשנות את זה בהגדרות הטלפון.' });
       else setMessage({ tone: 'error', text: 'ההפעלה נכשלה. נסה שוב בעוד רגע.' });
@@ -69,6 +73,8 @@ export function NotificationSettingsCard() {
     setIsWorking(true);
     setMessage(null);
     const ok = await disablePush().catch(() => false);
+    // Off on purpose: the first screen does not warn about it.
+    if (ok && currentUser) rememberPushChoice(currentUser.id, 'off');
     setIsWorking(false);
     setMessage(ok ? { tone: 'ok', text: 'ההתראות כובו במכשיר הזה.' } : { tone: 'error', text: 'הכיבוי נכשל. נסה שוב.' });
     await refresh();

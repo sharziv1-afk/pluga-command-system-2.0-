@@ -1,6 +1,7 @@
 'use client';
 
 import { createSupabaseBrowserClient } from '@/lib/supabase/browser';
+import { withTimeout } from '@/lib/withTimeout';
 
 /**
  * Browser side of Web Push: what this device supports, turning push on and
@@ -46,6 +47,28 @@ export async function getDeviceSubscription(): Promise<PushSubscription | null> 
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
+/**
+ * Is this device registered for the signed-in user, both in the browser and on
+ * the server (which drops a device the push service reports as gone)? null when
+ * it could not be checked, so a bad connection never looks like a lost one.
+ */
+export async function isDeviceRegistered(): Promise<boolean | null> {
+  if (Notification.permission !== 'granted') return false;
+  try {
+    const registration = await withTimeout(navigator.serviceWorker.ready, 10_000);
+    const subscription = await registration.pushManager.getSubscription();
+    if (!subscription) return false;
+    const { data, error } = await createSupabaseBrowserClient()
+      .from('push_subscriptions')
+      .select('id')
+      .eq('endpoint', subscription.endpoint)
+      .limit(1);
+    return error ? null : data.length > 0;
+  } catch {
+    return null;
+  }
+}
+
 export type EnableResult = 'enabled' | 'denied' | 'failed';
 
 /** Must run from a tap: browsers only show the permission prompt then. */
@@ -55,6 +78,12 @@ export async function enablePush(): Promise<EnableResult> {
 
   const registration = await navigator.serviceWorker.ready;
   let subscription = await registration.pushManager.getSubscription();
+  // The browser still holds an address the server dropped (the push service
+  // called it gone): registering it again would connect nothing. Ask for a new one.
+  if (subscription && (await isDeviceRegistered()) === false) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
   if (!subscription) {
     subscription = await registration.pushManager.subscribe({
       userVisibleOnly: true,

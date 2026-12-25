@@ -38,7 +38,7 @@ test('the browser client uses pageLock, and the forum save and submit cannot wai
   // The timeout message now comes from saveFailureMessage (13.12.2026), which
   // also tells an expired login apart from a real failure.
   const failure = forum.slice(forum.indexOf('const saveFailureMessage'), forum.indexOf('const actionFailureMessage'));
-  assert.match(failure, /SaveTimeoutError\) return SAVE_TIMEOUT_MESSAGE/);
+  assert.match(failure, /SaveTimeoutError\) \{\s*recordSaveBlocked\('timeout'\);\s*return SAVE_TIMEOUT_MESSAGE;/);
   assert.match(save, /await saveFailureMessage\(/);
   assert.match(submit, /await saveFailureMessage\(/);
 });

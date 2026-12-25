@@ -2,43 +2,25 @@
 
 import React, { useEffect } from 'react';
 import { AppProvider } from '@/lib/context/AppContext';
+import { appViewportHeight } from '@/lib/appViewportHeight';
 
 /**
- * Measured on the reporting device (iPhone, installed to the home screen,
- * portrait), via a temporary on-screen readout — see git history for
- * ViewportDebug.tsx:
- *
- *   innerHeight: 873    visualViewport.height: 873    screen.height: 932
- *   safe-area-inset-bottom: 34
- *
- * 932 − 873 = 59, and this device's top inset is 59 (Dynamic Island model).
- * That is not a coincidence or a stale reading: `innerHeight` here already
- * excludes BOTH safe-area insets from its own count, not only the bottom one
- * `env(safe-area-inset-bottom)` separately reports for CSS padding. Two
- * earlier attempts (a plain `innerHeight` read, then `visualViewport` plus a
- * delayed re-check) both measured that same excluded-both-insets number more
- * precisely each time — neither could have worked, because the number itself
- * was never the full viewport to begin with.
- *
- * The fix: add both insets back. `.protected-layout-shell` is sized to
- * innerHeight + safe-area-inset-top + safe-area-inset-bottom, which is the
- * true full-screen height (873 + 59 = 932, matching screen.height exactly on
- * that device) — the shell now spans edge to edge, and the bottom nav's own
- * `.safe-bottom-nav` padding (already in globals.css) keeps its tap targets
- * clear of the home-indicator gesture area within that.
- *
- * This also explains, instead of merely fitting, why landscape never showed
- * the gap: rotated, both insets move to the left/right edges and contribute
- * ~0 to height, so innerHeight alone already equalled the true height there —
- * nothing needed adding back.
+ * Sizes `.protected-layout-shell` (--app-vh) to the real screen when the site
+ * runs from the home screen. The rule and its measurements are in
+ * appViewportHeight.ts.
  */
 function useRealViewportHeight() {
   useEffect(() => {
     const setViewportHeight = () => {
       const rootStyle = getComputedStyle(document.documentElement);
       const topInset = parseFloat(rootStyle.getPropertyValue('--safe-area-top')) || 0;
-      const bottomInset = parseFloat(rootStyle.getPropertyValue('--safe-area-bottom')) || 0;
-      const height = window.innerHeight + topInset + bottomInset;
+      const height = appViewportHeight({
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        screenWidth: window.screen.width,
+        screenHeight: window.screen.height,
+        topInset,
+      });
       document.documentElement.style.setProperty('--app-vh', `${height}px`);
     };
 

@@ -79,6 +79,9 @@ const csp = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  // Written into the build, so a page left open on a phone can tell that a
+  // newer one is live (src/lib/appUpdate.ts). Empty outside Vercel: no check.
+  env: { APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA ?? '' },
   turbopack: {
     root: process.cwd(),
   },

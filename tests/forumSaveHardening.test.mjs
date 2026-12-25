@@ -138,7 +138,8 @@ test('submitting an untouched copy of the previous report asks first (מחלקה
   const guard = submit.slice(0, submit.indexOf('dailySaveInFlight.current = true'));
   assert.match(guard, /pendingCarryOver\s*&& !isDraftDirty\(/);
   assert.match(guard, /window\.confirm\(`הדוח זהה לגמרי לדוח של/);
-  assert.match(guard, /\) return;/);
+  // 25.12.2026: cancelling said nothing, which looked like a dead button.
+  assert.match(guard, /\) \{[\s\S]*?blockDailySave\('identical_cancelled', 'הדוח לא הוגש\.[\s\S]*?return;/);
 });
 
 test('a deleted report opens empty instead of refilled from the previous one', () => {

@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ShieldAlert, WifiOff } from 'lucide-react';
 import { AppSidebar } from '@/components/layout/AppSidebar';
+import { AppUpdateNotice } from '@/components/layout/AppUpdateNotice';
 import { MobileHeader } from '@/components/layout/MobileHeader';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { InstallHint } from '@/components/layout/InstallHint';
@@ -139,6 +140,7 @@ export default function ProtectedLayout({ children }: Readonly<{ children: React
 
       <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col">
         <MobileHeader />
+        <AppUpdateNotice />
 
         {isOfflineSession && (
           <div

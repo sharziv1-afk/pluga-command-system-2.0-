@@ -6,7 +6,7 @@
 
 type OrderedTask = {
   status: string;
-  priority: string;
+  priority: string | null;
   assigned_to: string | null;
   due_at: string | null;
 };
@@ -15,7 +15,7 @@ const PRIORITY_RANK: Record<string, number> = { קריטית: 0, דחופה: 1, 
 const SOON_MS = 24 * 60 * 60 * 1000;
 
 const isClosed = (task: OrderedTask) => task.status === 'completed' || task.status === 'cancelled';
-const priorityRank = (task: OrderedTask) => PRIORITY_RANK[task.priority] ?? 3;
+const priorityRank = (task: OrderedTask) => PRIORITY_RANK[task.priority ?? ''] ?? 3;
 const dueTime = (task: OrderedTask) => {
   const time = task.due_at ? new Date(task.due_at).getTime() : NaN;
   return Number.isNaN(time) ? Infinity : time;

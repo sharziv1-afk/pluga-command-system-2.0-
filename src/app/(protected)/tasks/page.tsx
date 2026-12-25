@@ -1665,7 +1665,7 @@ export default function TasksPage() {
         <div
           role="status"
           dir="rtl"
-          className="safe-bottom fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 shadow-[var(--shadow-lg)]"
+          className="fixed inset-x-3 bottom-20 z-40 mx-auto flex max-w-md items-center gap-3 rounded-[var(--radius-card)] border border-[var(--border-strong)] bg-[var(--surface-raised)] p-3 shadow-[var(--shadow-lg)]"
         >
           <p className={`min-w-0 flex-1 text-sm font-bold ${doneNotice.state === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--text-primary)]'}`}>
             {doneNotice.state === 'failed'

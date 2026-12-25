@@ -41,6 +41,7 @@ test('closed tasks go last in the order they came, and nothing is dropped or cha
   assert.deepEqual(order(tasks), ['open-other', 'done-new', 'cancelled']);
   assert.deepEqual(tasks.map(item => item.id), before);
   assert.equal(order([task('bad-date', { due_at: 'x' }), task('soon', { due_at: inHours(200) })])[0], 'soon');
+  assert.deepEqual(order([task('no-priority', { priority: null }), task('urgent', { priority: 'דחופה' })]), ['urgent', 'no-priority']);
 });
 
 test('company command keeps the list it had', () => {

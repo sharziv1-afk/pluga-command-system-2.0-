@@ -102,7 +102,7 @@ export const PushNotice: React.FC = () => {
         className={`h-5 w-5 shrink-0 ${isWarning && !isDone ? 'text-[var(--color-warning)]' : 'text-[var(--color-action-on-surface)]'}`}
         aria-hidden
       />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-52">
         {text && !isDone && (
           <>
             <p className="text-sm font-bold text-[var(--text-primary)]">{text.title}</p>

@@ -62,7 +62,7 @@ import type { CompanyReportInput, CompanyReportPlatoon } from '@/lib/forum/compa
 import { advanceReportStatus } from '@/lib/forum/reportStatus';
 import { currentForumDay } from '@/lib/forum/forumDay';
 import { clearDraftBackup, pruneDraftBackups, readDraftBackup, shouldRestoreDraftBackup, writeDraftBackup } from '@/lib/forum/draftBackup';
-import { COMPANY_GROUP, forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow } from '@/lib/forum/pdfExport';
+import { COMPANY_GROUP, forumPdfFileName, type ForumPdfBox, type ForumPdfModel, type ForumPdfRow, type ForumPdfStatus } from '@/lib/forum/pdfExport';
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
 import { diffAddedWords, hasAddedText } from '@/lib/forum/textDiff';
@@ -1265,6 +1265,16 @@ export default function ForumPage() {
     const textOf = (raw: unknown) => (typeof raw === 'string' ? raw.trim() : '');
     const extras: ForumPdfBox[] = [];
 
+    // Who handed in, only when the day's reports are really here: not after a
+    // failed load, and not from an old copy on the device. Otherwise a report
+    // that was handed in would be printed as missing.
+    const knowsSubmissions = canSeeAll && !isOfflineDaily && loadedDailyScope.current !== null;
+    const statusOf = (report: { status?: string } | null | undefined): ForumPdfStatus | undefined => {
+      if (!knowsSubmissions) return undefined;
+      if (!report) return 'missing';
+      return report.status === 'submitted' || report.status === 'closed' ? 'submitted' : 'draft';
+    };
+
     const platoonRow = (label: string, raw: Record<string, unknown> | null): ForumPdfRow => {
       const content = { ...emptyReportDraft(), ...(raw ?? {}) };
       const manpower = textOf(content.present_count) || textOf(content.total_count)
@@ -1277,7 +1287,10 @@ export default function ForumPage() {
       return { label, sublabel: manpower, cells: columnFields.map(([key]) => textOf(content[key])) };
     };
 
-    const platoonRows = platoons.map(platoon => platoonRow(platoon.label, platoonByNumber.get(platoon.number)?.content ?? null));
+    const platoonRows = platoons.map((platoon): ForumPdfRow => {
+      const report = platoonByNumber.get(platoon.number);
+      return { ...platoonRow(platoon.label, report?.content ?? null), status: statusOf(report) };
+    });
     unidentified.forEach(report => platoonRows.push(platoonRow('לא מזוהה', report.content)));
 
     // מפל״ג: each staff officer's notes in their box; the table row takes a
@@ -1321,6 +1334,7 @@ export default function ForumPage() {
       staffBoxes: staffBoxTitles.map(([role, title]) => ({
         title,
         body: textOf(staffReports.find(({ staffNode }) => staffNode.id === role)?.content?.notes),
+        status: statusOf(dailyReports.find(report => report.report_level === 'staff' && report.staff_role === role)),
       })),
       commanderBoxes: [
         { title: 'משמעויות עולות', body: textOf(companyContent?.company_summary) },
@@ -1330,7 +1344,7 @@ export default function ForumPage() {
       extras,
       emblem: true,
     };
-  }, [dailyReports, ownerOptions, selectedDate]);
+  }, [canSeeAll, dailyReports, isOfflineDaily, ownerOptions, selectedDate]);
 
   const finishPdfHandoff = (result: 'shared' | 'downloaded' | 'cancelled' | 'needs_tap', blob: Blob, fileName: string) => {
     if (result === 'needs_tap') {

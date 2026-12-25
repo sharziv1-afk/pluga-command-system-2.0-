@@ -48,7 +48,7 @@ export const MetricCard: React.FC<MetricCardProps> = ({
       className={cn(
         'flex items-center gap-3 rounded-[var(--radius-card)] border bg-[var(--surface-raised)] p-4 text-right shadow-[var(--shadow-xs)] transition',
         interactive && 'touch-target cursor-pointer hover:shadow-[var(--shadow-sm)] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--focus-ring)]',
-        compact && 'max-sm:p-2 max-sm:text-center',
+        compact && 'max-sm:items-start max-sm:p-2 max-sm:text-center',
         active ? 'border-[var(--action)]/40' : 'border-[var(--border-subtle)]',
       )}
     >

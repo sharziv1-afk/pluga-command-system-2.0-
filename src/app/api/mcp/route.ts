@@ -4,6 +4,9 @@ import { registerReadTools } from '@/lib/mcp/tools';
 import { registerWriteTools } from '@/lib/mcp/writes';
 import { registerMoreWriteTools } from '@/lib/mcp/writesMore';
 
+// No tool needs a minute; without this a stuck request holds on for 300 seconds.
+export const maxDuration = 60;
+
 // Remote MCP endpoint for AI clients (Claude, ChatGPT): read tools plus a
 // small set of write tools (see writes.ts and migration 035). Authentication
 // is Supabase OAuth 2.1: the client sends the user's access token, and every
@@ -16,6 +19,11 @@ const handler = createMcpHandler(
   },
   {
     serverInfo: { name: 'hamefaked', version: '1.0.0' },
+    // The tool list only changes with a deploy, so there is nothing to listen
+    // for. A listening stream would only hold the function until Vercel cuts
+    // it off.
+    capabilities: { tools: { listChanged: false } },
+    maxSubscriptions: 0,
     instructions:
       'מערכת "המפקד" — מערכת פיקוד פלוגתית בעברית. כל הכלים פועלים בהרשאות המשתמש המחובר. ' +
       'Write tools change real data: before calling one, state exactly what will be written and get the user\'s confirmation. ' +

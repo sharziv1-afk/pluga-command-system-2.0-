@@ -898,7 +898,7 @@ export default function ForumPage() {
   };
 
   const handleSelectDailyNode = (event: React.MouseEvent<HTMLButtonElement>) => {
-    const nodeId = event.currentTarget.dataset.nodeId;
+    const { nodeId, fromReportEnd } = event.currentTarget.dataset;
     if (!nodeId) return;
 
     const nextScope = getDailyDraftScope(selectedDate, nodeId);
@@ -906,6 +906,12 @@ export default function ForumPage() {
 
     setSelectedNodeId(nodeId);
     requestAnimationFrame(() => {
+      // From the buttons under a report: open the next one at its top, at once.
+      // "nearest" would keep the reader at the bottom of the new report.
+      if (fromReportEnd) {
+        reportPanelRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+        return;
+      }
       const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       reportPanelRef.current?.scrollIntoView({
         block: 'nearest',
@@ -1012,6 +1018,15 @@ export default function ForumPage() {
     });
     return groups;
   }, [dailyNodes, findReportForNode]);
+
+  // The reports before and after the open one, in the order of the list on
+  // screen. Slots with nobody assigned and no report have nothing to read.
+  const reportsInOrder = dailyNodeGroups
+    .flatMap(group => group.nodes)
+    .filter(node => node.level !== 'whatsapp' && (!node.requiresOwnerMapping || findReportForNode(node)));
+  const selectedReportIndex = reportsInOrder.findIndex(node => node.id === selectedNodeId);
+  const previousReportNode = selectedReportIndex > 0 ? reportsInOrder[selectedReportIndex - 1] : undefined;
+  const nextReportNode = selectedReportIndex >= 0 ? reportsInOrder[selectedReportIndex + 1] : undefined;
 
   const selectedReport = findReportForNode(selectedNode);
   const canReopenSelectedReport = Boolean(
@@ -3861,6 +3876,37 @@ export default function ForumPage() {
     );
   };
 
+  // Up to the xl width the list of reports sits above the report, so reading
+  // them one after the other meant scrolling back up after each one.
+  const renderNextReportNav = () => (previousReportNode || nextReportNode) && (
+    <nav aria-label="מעבר בין דוחות" className="grid grid-cols-2 gap-2 xl:hidden">
+      {([
+        [previousReportNode, 'הדוח הקודם', ChevronRight],
+        [nextReportNode, 'הדוח הבא', ChevronLeft],
+      ] as const).map(([node, label, Icon]) => (node ? (
+        <button
+          key={label}
+          type="button"
+          data-node-id={node.id}
+          data-from-report-end="true"
+          onClick={handleSelectDailyNode}
+          disabled={isDailySaving}
+          className={`flex min-h-14 min-w-0 items-center gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-right transition hover:border-[var(--action)]/24 disabled:opacity-50 ${label === 'הדוח הבא' ? 'flex-row-reverse' : ''}`}
+        >
+          <Icon className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-xs font-bold text-[var(--text-muted-accessible)]">{label}</span>
+            <span className="block truncate text-sm font-semibold text-[var(--text-primary)]">{node.label}</span>
+            <span className="flex items-center gap-1 text-caption font-bold text-[var(--text-muted-accessible)]">
+              <span className={`h-2 w-2 shrink-0 rounded-full ${statusDotTone(findReportForNode(node)?.status)}`} />
+              {statusLabel(findReportForNode(node)?.status)}
+            </span>
+          </span>
+        </button>
+      ) : <span key={label} />))}
+    </nav>
+  );
+
   const renderDailyTab = () => (
     <section className="space-y-5">
       <div className="tactical-glass-card rounded-3xl p-4">
@@ -4078,6 +4124,7 @@ export default function ForumPage() {
               </div>
             )}
             {renderSelectedReportForm()}
+            {renderNextReportNav()}
             {canSeeAll && selectedNode?.level !== 'whatsapp' && (
               <div className="tactical-glass-card rounded-3xl p-5">
                 <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

@@ -33,19 +33,20 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: 'המפקד',
-    // Paired with viewportFit: 'cover', this is what makes the status bar
-    // area take the app's own background instead of rendering a white band.
+    // iOS reads this once, when the icon is added, so changing it would not
+    // reach phones that already have the app. See `viewport` below.
     statusBarStyle: 'black-translucent',
   },
 };
 
 export const viewport = {
   themeColor: '#1F7A2E',
-  // Without viewportFit the safe-area insets resolve to 0 on iPhone, which
-  // made globals.css's .safe-bottom-nav a no-op and left the bottom nav
-  // sitting under the home indicator. Setting it lets the page paint into
-  // the notch/indicator areas, and the env() padding then does its job.
-  viewportFit: 'cover' as const,
+  // No viewportFit: 'cover' on purpose. With it, an installed app paints under
+  // the iPhone status bar, and iOS lays its own blur over the top ~106px of
+  // the page, header included; no CSS of ours removes it (measured 25.12.2026,
+  // iOS 27.2). Without it the page starts below the status bar and iOS fills
+  // that strip with the page background, which globals.css matches to the
+  // header. Installed apps pick this up without re-adding the icon.
 };
 
 export default function RootLayout({
@@ -81,7 +82,7 @@ export default function RootLayout({
       */}
       <head>
         <Script id="theme-preload" strategy="beforeInteractive">
-          {`(function(){try{var d=document.documentElement;var t=localStorage.getItem('pluga_theme')==='dark'?'dark':'light';d.dataset.theme=t;d.style.colorScheme=t;if(localStorage.getItem('pluga_contrast')==='high'){d.dataset.contrast='high';}}catch(e){}})();`}
+          {`(function(){try{var d=document.documentElement;if(navigator.standalone===true){d.dataset.installed='ios';}var t=localStorage.getItem('pluga_theme')==='dark'?'dark':'light';d.dataset.theme=t;d.style.colorScheme=t;if(localStorage.getItem('pluga_contrast')==='high'){d.dataset.contrast='high';}}catch(e){}})();`}
         </Script>
       </head>
       <body className="min-h-full flex flex-col bg-tactical-bg text-[var(--text-primary)] selection:bg-cyan-200 selection:text-[var(--text-primary)]">

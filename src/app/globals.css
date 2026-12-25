@@ -256,6 +256,16 @@ body {
   color: #f8fafc;
 }
 
+/* Phones: iOS paints the strip behind the status bar with the page background,
+   so it has to be the header's colour or a seam shows above the header.
+   [data-theme] is there to outrank the dark body rule above. */
+@media (max-width: 767.98px) {
+  :root[data-theme],
+  :root[data-theme] body {
+    background: var(--surface);
+  }
+}
+
 a,
 button,
 input,
@@ -910,12 +920,15 @@ option {
 }
 
 /* Safe-area helpers (mobile bottom nav / sheets) */
-/* Top inset. Nothing handled this before: with viewport-fit: cover now set,
-   the page paints under the status bar, so the mobile header needs the inset
-   or its content sits behind the notch. */
+/* The page starts below the status bar (no viewport-fit=cover, see
+   app/layout.tsx), so these insets are normally 0 and the minimums apply. */
 .safe-top { padding-top: max(0.625rem, env(safe-area-inset-top)); }
 .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
 .safe-bottom-nav { padding-bottom: max(0.375rem, env(safe-area-inset-bottom)); }
+/* Installed on an iPhone, the page still reaches the bottom edge: keep labels
+   and buttons off the home indicator. data-installed is set in app/layout.tsx. */
+:root[data-installed="ios"] .safe-bottom,
+:root[data-installed="ios"] .safe-bottom-nav { padding-bottom: 1.25rem; }
 
 /* Native dialog primitives ------------------------------------ */
 .command-overlay {

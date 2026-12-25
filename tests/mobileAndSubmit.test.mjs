@@ -8,14 +8,14 @@ import { API_PAGE_SIZE, fetchAllRows } from '../src/lib/fetchAllRows.ts';
 const read = path => readFileSync(path, 'utf8');
 const forum = read('src/app/(protected)/forum/page.tsx');
 
-test('fetchAllRows reads past the API row cap, once per page', async () => {
+test('fetchAllRows reads past the API row cap, each page once', async () => {
   const all = Array.from({ length: 2350 }, (_, id) => ({ id }));
   const calls = [];
   const page = async (from, to) => { calls.push([from, to]); return { data: all.slice(from, to + 1), error: null }; };
   const { data, error } = await fetchAllRows(page);
   assert.equal(error, null);
   assert.deepEqual(data, all);
-  assert.deepEqual(calls, [[0, 999], [1000, 1999], [2000, 2999]]);
+  assert.deepEqual(calls, [[0, 999], [1000, 1999], [2000, 2999], [3000, 3999]]);
   assert.equal(API_PAGE_SIZE, 1000);
 });
 

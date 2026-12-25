@@ -83,7 +83,7 @@ const tabs: { id: ScheduleTab; label: string }[] = [
   { id: 'today', label: 'היום' },
   { id: 'tomorrow', label: 'מחר' },
   { id: 'week', label: 'השבוע' },
-  { id: 'all', label: 'הכל' },
+  { id: 'all', label: 'הקרובים' },
 ];
 
 const EVENT_EDIT_FORM_ID = 'schedule-event-edit-form';
@@ -164,7 +164,7 @@ function getTimelineHour(value: string) {
 
 // `offset` moves the day and week views by whole days from today: the arrows
 // step one day in "היום" / "מחר" and seven in "השבוע" (28.10.2026 — until then
-// those views were pinned to today and later days were reachable only in "הכל").
+// those views were pinned to today and later days were reachable only in the last tab).
 function getWeekDateKeys(offset = 0) {
   const startKey = addDaysToDateKey(getJerusalemDateKey(new Date()), offset);
   return Array.from({ length: 7 }, (_, index) => addDaysToDateKey(startKey, index));
@@ -448,7 +448,7 @@ export default function SchedulePage() {
   );
 
   // A day or week view shows every event of its days, so stepping back to an
-  // earlier day still shows it; only "הכל" hides what ended over a day ago.
+  // earlier day still shows it; only "הקרובים" hides what ended over a day ago.
   const visibleEvents = useMemo(
     () => activeTab === 'all'
       ? defaultVisibleEvents
@@ -466,6 +466,7 @@ export default function SchedulePage() {
   const tomorrowCount = tabCounts.tomorrow ?? 0;
   const weekCount = tabCounts.week ?? 0;
   const allCount = tabCounts.all ?? defaultVisibleEvents.length;
+  const lastEventStart = events.reduce((latest, event) => (event.starts_at > latest ? event.starts_at : latest), '');
   // Not memoised: the answer depends on the clock, not only on `events`.
   const upcomingCalendarCount = events.filter(event => isUpcomingForCalendar(event)).length;
 
@@ -1008,7 +1009,7 @@ export default function SchedulePage() {
           { label: 'היום', value: todayCount, icon: CalendarClock, hint: 'מופעים להיום' },
           { label: 'מחר', value: tomorrowCount, icon: Clock3, hint: 'תכנון מחר' },
           { label: 'השבוע', value: weekCount, icon: CalendarDays, hint: '7 ימים קדימה' },
-          { label: 'הכל', value: allCount, icon: CheckCircle2, hint: 'כל המופעים' },
+          { label: 'הקרובים', value: allCount, icon: CheckCircle2, hint: 'כל מה שלפנינו' },
         ].map((item) => {
           const Icon = item.icon;
           return (
@@ -1232,8 +1233,10 @@ export default function SchedulePage() {
         <div className="py-10">
           <EmptyState
             icon={CalendarClock}
-            title="אין מופעים בטווח הזמן הזה"
-            description="הלו״ז נקי בטאב הנוכחי. אפשר ליצור מופע חדש או לעבור לטווח זמן אחר."
+            title={activeTab === 'all' ? 'אין מופעים קרובים' : 'אין מופעים בטווח הזמן הזה'}
+            description={activeTab === 'all' && lastEventStart
+              ? `המופע האחרון היה ב־${formatShortDateFromKey(getJerusalemDateKey(lastEventStart))}. מופעים שעברו נמצאים ב״השבוע״, עם החץ לשבוע קודם.`
+              : 'הלו״ז נקי בטאב הנוכחי. אפשר ליצור מופע חדש או לעבור לטווח זמן אחר.'}
             actionText="צור מופע חדש"
             onAction={() => setIsFormOpen(true)}
           />

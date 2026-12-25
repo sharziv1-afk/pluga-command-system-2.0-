@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -41,6 +41,7 @@ import type { DbTask } from '@/lib/types';
 import { formatDate, formatDateTime, formatTime } from '@/lib/datetime';
 import { toDbProfile } from '@/lib/dbProfile';
 import { taskUnitIdFor } from '@/lib/taskVisibility';
+import { clearTaskDraft, peekTaskDraft } from '@/lib/taskDraft';
 import { PERSONAL_TASK_CATEGORY, assigneeForCategoryChange, taskCategoryOptions } from '@/lib/taskCategories';
 import {
   checklistFromLines,
@@ -180,7 +181,12 @@ export default function TasksPage() {
   const [assignableUsers, setAssignableUsers] = useState<TaskUser[]>([]);
   const [eventOptions, setEventOptions] = useState<EventOption[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [isFormOpen, setIsFormOpen] = useState(false);
+  // A decision sent from the forum opens the form already filled in.
+  const [forumDraft] = useState(() => peekTaskDraft());
+  const [draftSource, setDraftSource] = useState(forumDraft?.source ?? null);
+  const draftAssigneeId = useRef(forumDraft?.assigneeId ?? null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const [isFormOpen, setIsFormOpen] = useState(Boolean(forumDraft));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [updatingTaskId, setUpdatingTaskId] = useState<string | null>(null);
@@ -193,8 +199,8 @@ export default function TasksPage() {
   const [quickFilter, setQuickFilter] = useState<TaskQuickFilter>('none');
   // The task a notification opened (?item=, notifications stage 4).
   const [focusTaskId, setFocusTaskId] = useState<string | null>(null);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+  const [title, setTitle] = useState(forumDraft?.title ?? '');
+  const [description, setDescription] = useState(forumDraft?.description ?? '');
   const [priority, setPriority] = useState<TaskPriority>('רגילה');
   const [assignedTo, setAssignedTo] = useState('none');
   const [selectedEventId, setSelectedEventId] = useState('none');
@@ -297,7 +303,15 @@ export default function TasksPage() {
         logSupabaseError('Task assignable users load failed', assignableUsersResult.error);
         setAssignableUsers([]);
       } else {
-        setAssignableUsers(sortByCompanyHierarchy(assignableUsersResult.data ?? []));
+        const users = assignableUsersResult.data ?? [];
+        setAssignableUsers(sortByCompanyHierarchy(users));
+        // The report's owner, once, and only when the list really offers them:
+        // the form never holds an assignee it does not show.
+        const suggested = draftAssigneeId.current;
+        draftAssigneeId.current = null;
+        if (suggested && users.some(user => user.id === suggested)) {
+          setAssignedTo(current => (current === 'none' ? suggested : current));
+        }
       }
 
       const rawTasks = taskData ?? [];
@@ -381,6 +395,12 @@ export default function TasksPage() {
       setIsLoading(false);
     }
   };
+
+  // On a phone the form sits below the counters and tabs: go straight to it.
+  useEffect(() => {
+    clearTaskDraft();
+    if (forumDraft) formRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+  }, [forumDraft]);
 
   useEffect(() => {
     if (!isContextLoading) void loadTasks();
@@ -486,6 +506,8 @@ export default function TasksPage() {
   }, [tasks]);
 
   const resetForm = () => {
+    draftAssigneeId.current = null;
+    setDraftSource(null);
     setTitle('');
     setDescription('');
     setPriority('רגילה');
@@ -1077,7 +1099,12 @@ export default function TasksPage() {
         )}
 
         {isFormOpen && (
-          <form onSubmit={handleCreateTask} className="grid grid-cols-1 gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
+          <form ref={formRef} onSubmit={handleCreateTask} className="scroll-mt-3 grid grid-cols-1 gap-4 rounded-3xl border border-[var(--brand)]/15 bg-[var(--tactical-glass)] p-4 lg:grid-cols-2">
+            {draftSource && (
+              <p className="text-xs font-bold text-[var(--color-action-on-surface)] lg:col-span-2">
+                מולא מהפורום: {draftSource}. בדוק את הנוסח והאחראי ולחץ ״צור משימה״. עד אז שום דבר לא נשמר.
+              </p>
+            )}
             <label className="space-y-1 lg:col-span-2">
               <span className="text-xs font-bold text-[var(--text-muted-accessible)]">כותרת</span>
               <input

@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useRouter } from 'next/navigation';
 import {
   AlertCircle,
   AlertTriangle,
@@ -27,6 +28,7 @@ import {
   PanelRightOpen,
   Pencil,
   Pin,
+  Plus,
   RefreshCw,
   Save,
   Scale,
@@ -66,6 +68,7 @@ import { COMPANY_GROUP, forumPdfFileName, type ForumPdfBox, type ForumPdfModel, 
 import { CARRY_OVER_SOURCE_STATUSES, carryOverWindow, isCarryOverTarget, pickCarryOverSource } from '@/lib/forum/carryOver';
 import type { CarryOverSourceRow } from '@/lib/forum/carryOver';
 import { diffAddedWords, hasAddedText } from '@/lib/forum/textDiff';
+import { decisionLines, setTaskDraft, taskDraftFromDecision } from '@/lib/taskDraft';
 import {
   canMutateDailyDraft,
   canTransitionDraft,
@@ -241,6 +244,9 @@ const squadSecondaryFields: Array<{ key: keyof SquadContent; label: string; wide
   { key: 'daily_lessons', label: 'לקחים יומי' },
   { key: 'personal_note', label: 'התייחסות אישית' },
 ];
+
+/** The fields that hold decisions: in the read view each can become a task. */
+const decisionFields: ReadonlySet<ReportDraftTextField> = new Set(['next_actions', 'commander_closing', 'company_summary']);
 
 const platoonNodes = [
   { id: 'platoon_1', label: 'מחלקה 1' },
@@ -585,6 +591,9 @@ export default function ForumPage() {
   // only loads where the reader may copy into the slot.
   const [changesBase, setChangesBase] = useState<{ scope: string; report: CarryOverSourceRow } | null>(null);
   const [showChanges, setShowChanges] = useState(true);
+  // The section whose decisions are listed for picking one: "<report>:<field>".
+  const [openDecisions, setOpenDecisions] = useState<string | null>(null);
+  const router = useRouter();
 
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
   const dbProfile = useMemo(() => toDbProfile(currentUser), [currentUser]);
@@ -3534,6 +3543,55 @@ export default function ForumPage() {
       : null;
     const isMarkingChanges = Boolean(changesBaseContent) && showChanges;
 
+    // Only fills the form on the tasks page; the user creates the task there.
+    const openTaskFromDecision = (line: string, label: string) => {
+      const ownerId = selectedReport?.report_level === 'company' ? null : selectedReport?.owner_user_id ?? null;
+      setTaskDraft(taskDraftFromDecision({
+        line,
+        source: `${selectedNode.label} · ${label}`,
+        date: formatSelectedDate(selectedDate),
+        // Not to oneself: a task from me to me is personal and hidden from the unit.
+        assigneeId: ownerId === dbProfile?.id ? null : ownerId,
+      }));
+      router.push('/tasks');
+    };
+
+    const renderDecisionToTask = (field: ReportDraftTextField, label: string, text: string) => {
+      const lines = decisionLines(text);
+      if (lines.length === 0) return null;
+      const key = `${selectedReport?.id}:${field}`;
+      const isOpen = lines.length > 1 && openDecisions === key;
+      return (
+        <div className="mt-3 border-t border-[var(--border-subtle)] pt-2">
+          <button
+            type="button"
+            onClick={() => (lines.length === 1 ? openTaskFromDecision(lines[0], label) : setOpenDecisions(isOpen ? null : key))}
+            aria-expanded={lines.length > 1 ? isOpen : undefined}
+            className="touch-target inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-bold text-[var(--color-action-on-surface)] transition hover:bg-[var(--surface-muted)]"
+          >
+            <Plus className="h-4 w-4" />
+            {isOpen ? 'בחר החלטה' : 'צור משימה'}
+          </button>
+          {isOpen && (
+            <ul className="mt-1 space-y-1">
+              {lines.map((line, index) => (
+                <li key={index}>
+                  <button
+                    type="button"
+                    onClick={() => openTaskFromDecision(line, label)}
+                    className="flex min-h-11 w-full items-center gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--surface)] px-3 py-2 text-right text-sm font-semibold text-[var(--text-primary)] transition hover:border-[var(--action)]/24"
+                  >
+                    <span className="min-w-0 flex-1">{line}</span>
+                    <ChevronLeft className="h-4 w-4 shrink-0 text-[var(--brand)]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      );
+    };
+
     const renderReadSection = (Icon: LucideIcon, label: string, value: string, wide = false, field?: ReportDraftTextField) => {
       const text = value.trim();
       const segments = isMarkingChanges && changesBaseContent && field && text
@@ -3556,6 +3614,7 @@ export default function ForumPage() {
                 : <Fragment key={index}>{segment.text}</Fragment>))
               : text || '—'}
           </p>
+          {field && decisionFields.has(field) && renderDecisionToTask(field, label, text)}
         </div>
       );
     };

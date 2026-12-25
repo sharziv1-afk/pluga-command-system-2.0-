@@ -303,13 +303,12 @@ export default function TasksPage() {
         logSupabaseError('Task assignable users load failed', assignableUsersResult.error);
         setAssignableUsers([]);
       } else {
-        const users = assignableUsersResult.data ?? [];
-        setAssignableUsers(sortByCompanyHierarchy(users));
+        setAssignableUsers(sortByCompanyHierarchy(assignableUsersResult.data ?? []));
         // The report's owner, once, and only when the list really offers them:
         // the form never holds an assignee it does not show.
         const suggested = draftAssigneeId.current;
         draftAssigneeId.current = null;
-        if (suggested && users.some(user => user.id === suggested)) {
+        if (suggested && assignableUsersResult.data?.some(user => user.id === suggested)) {
           setAssignedTo(current => (current === 'none' ? suggested : current));
         }
       }

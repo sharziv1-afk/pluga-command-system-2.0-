@@ -66,7 +66,7 @@ test('the forum only fills the form: no write, and no report text in the address
 });
 
 test('the suggested assignee is set only when the list offers them', () => {
-  assert.match(tasks, /if \(suggested && users\.some\(user => user\.id === suggested\)\)/);
+  assert.match(tasks, /if \(suggested && assignableUsersResult\.data\?\.some\(user => user\.id === suggested\)\)/);
   assert.match(tasks, /current === 'none' \? suggested : current/);
   assert.match(forum, /assigneeId: ownerId === dbProfile\?\.id \? null : ownerId/);
 });

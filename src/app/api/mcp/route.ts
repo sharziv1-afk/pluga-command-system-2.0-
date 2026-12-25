@@ -3,6 +3,7 @@ import { verifyMcpToken } from '@/lib/mcp/context';
 import { registerReadTools } from '@/lib/mcp/tools';
 import { registerWriteTools } from '@/lib/mcp/writes';
 import { registerMoreWriteTools } from '@/lib/mcp/writesMore';
+import { registerForumWriteTools } from '@/lib/mcp/forumWrites';
 
 // No tool needs a minute; without this a stuck request holds on for 300 seconds.
 export const maxDuration = 60;
@@ -16,6 +17,7 @@ const handler = createMcpHandler(
     registerReadTools(server);
     registerWriteTools(server);
     registerMoreWriteTools(server);
+    registerForumWriteTools(server);
   },
   {
     serverInfo: { name: 'hamefaked', version: '1.0.0' },
@@ -28,6 +30,7 @@ const handler = createMcpHandler(
       'מערכת "המפקד" — מערכת פיקוד פלוגתית בעברית. כל הכלים פועלים בהרשאות המשתמש המחובר. ' +
       'Write tools change real data: before calling one, state exactly what will be written and get the user\'s confirmation. ' +
       'delete_mcp_item only removes items that were created through this connector; delete_event removes any schedule event the user may delete, and update_event / delete_event report each change before and after. ' +
+      'save_forum_report_draft fills in a platoon\'s forum report but never submits it. ' +
       'Start with get_daily_brief for a situation summary, or whoami to learn the viewer\'s scope. ' +
       'Dates are Asia/Jerusalem. Answer the user in Hebrew unless asked otherwise.',
   },

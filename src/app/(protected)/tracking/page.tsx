@@ -1586,7 +1586,7 @@ export default function TrackingPage() {
     });
     const blob = new Blob([bytes as BlobPart], { type: XLSX_MIME });
 
-    const result = await handOffFile(blob, fileName, 'מעקב', XLSX_MIME);
+    const result = await handOffFile(blob, fileName, XLSX_MIME);
     if (result === 'needs_tap') downloadBlob(blob, fileName);
     if (result !== 'cancelled') setSuccessMessage(`הקובץ "${fileName}" מוכן — ${rows.length} חיילים, ${visibleItems.length} מופעים.`);
 

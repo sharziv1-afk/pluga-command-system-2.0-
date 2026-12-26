@@ -115,6 +115,6 @@ export type PdfHandoff = FileHandoff;
  * building the file took too long it returns 'needs_tap', and the caller
  * shows a second button that shares the ready file (src/lib/fileHandoff.ts).
  */
-export function handOffPdf(blob: Blob, fileName: string, title: string): Promise<PdfHandoff> {
-  return handOffFile(blob, fileName, title, 'application/pdf');
+export function handOffPdf(blob: Blob, fileName: string): Promise<PdfHandoff> {
+  return handOffFile(blob, fileName, 'application/pdf');
 }

@@ -1392,7 +1392,7 @@ export default function ForumPage() {
       const model = buildForumPdfModel();
       const blob = await renderForumPdf(model);
       const fileName = forumPdfFileName(selectedDate);
-      finishPdfHandoff(await handOffPdf(blob, fileName, model.title), blob, fileName);
+      finishPdfHandoff(await handOffPdf(blob, fileName), blob, fileName);
     } catch {
       setDailyError('לא ניתן ליצור PDF כרגע. נסה שוב.');
     } finally {
@@ -1403,7 +1403,7 @@ export default function ForumPage() {
   const sharePendingPdf = async () => {
     if (!pendingPdf) return;
     const { handOffPdf } = await import('@/lib/forum/pdfRender');
-    finishPdfHandoff(await handOffPdf(pendingPdf.blob, pendingPdf.fileName, 'פורום מוביל'), pendingPdf.blob, pendingPdf.fileName);
+    finishPdfHandoff(await handOffPdf(pendingPdf.blob, pendingPdf.fileName), pendingPdf.blob, pendingPdf.fileName);
   };
 
   const pdfButtons = (variant: 'orange' | 'slate') => (

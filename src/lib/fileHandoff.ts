@@ -27,12 +27,14 @@ export function downloadBlob(blob: Blob, fileName: string): void {
  * share sheet because too much time passed since the tap, it says
  * NotAllowedError and this returns 'needs_tap'; the caller can offer a second
  * tap or fall back to downloadBlob.
+ * Only the file is shared: with a title beside it, iOS saves a second, text
+ * file ("מלל") next to it (seen 26.12.2026, Save to Files).
  */
-export async function handOffFile(blob: Blob, fileName: string, title: string, mimeType: string): Promise<FileHandoff> {
+export async function handOffFile(blob: Blob, fileName: string, mimeType: string): Promise<FileHandoff> {
   const file = new File([blob], fileName, { type: mimeType });
   if (isTouchDevice() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], title });
+      await navigator.share({ files: [file] });
       return 'shared';
     } catch (error) {
       const name = (error as { name?: string })?.name;

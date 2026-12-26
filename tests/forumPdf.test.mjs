@@ -225,8 +225,9 @@ test('the forum page fills the template from the reports, and the phone gets the
   assert.match(page, /const \{ byNumber: platoonByNumber, unidentified \} = assignPlatoonReports\(dailyReports, platoons\);/);
   assert.equal((page.match(/\{pdfButtons\('slate'\)\}/g) ?? []).length, 2, 'next to both WhatsApp buttons');
   assert.match(page, /await import\('@\/lib\/forum\/pdfRender'\)/);
-  assert.match(render, /return handOffFile\(blob, fileName, title, 'application\/pdf'\);/);
-  assert.match(handoff, /await navigator\.share\(\{ files: \[file\], title \}\);/);
+  assert.match(render, /return handOffFile\(blob, fileName, 'application\/pdf'\);/);
+  // Only the file: a title beside it makes iOS save a second, text file.
+  assert.match(handoff, /await navigator\.share\(\{ files: \[file\] \}\);/);
   assert.match(handoff, /if \(name === 'NotAllowedError'\) return 'needs_tap';/);
   assert.match(render, /await document\.fonts\.ready;/);
   assert.match(render, /ctx\.direction = 'rtl';/);

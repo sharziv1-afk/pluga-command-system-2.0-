@@ -190,6 +190,67 @@ export function buildForumStatus(
   };
 }
 
+/** Topics whose mere presence says nothing about a person. Medical, welfare, personnel, discipline and the personal fields are left out. */
+const censoredTopics: Array<[string, string]> = [
+  ['readiness', 'כוננות'],
+  ['safety', 'בטיחות'],
+  ['logistics', 'לוגיסטיקה'],
+  ['plan_vs_actual', 'תכנון מול ביצוע'],
+  ['daily_lessons', 'לקחים'],
+  ['next_actions', 'פעולות להמשך'],
+];
+
+/** The count fields are free inputs, so anything but a plain number is dropped. */
+function plainCount(content: Record<string, unknown>, key: string): number | null {
+  const v = countString(content, key);
+  return /^\d{1,3}$/.test(v) ? Number(v) : null;
+}
+
+/**
+ * The forum without anything a person typed: fixed labels, status and numbers.
+ * No owner, name, id, time or report text. This is all a client without full
+ * access gets (see access.ts).
+ */
+export function censoredForum(
+  reports: ForumReportRow[],
+  users: UserLite[],
+  units: UnitLite[],
+  assign: AssignPlatoonReports,
+  visibleScope: 'company' | 'own',
+) {
+  const { byNumber, unidentified } = assign(reports, buildPlatoonSlots(users, units));
+  const rows: Array<{ kind: 'platoon' | 'staff' | 'company'; slot: string; report: ForumReportRow | undefined }> = [
+    ...[1, 2, 3, 4].map((n) => ({ kind: 'platoon' as const, slot: `מחלקה ${n}`, report: byNumber.get(n) })),
+    ...staffSlots.map((s) => ({
+      kind: 'staff' as const,
+      slot: s.label as string,
+      report: reports.find((r) => r.report_level === 'staff' && r.staff_role === s.role),
+    })),
+    { kind: 'company' as const, slot: 'סיכום פלוגתי', report: reports.find((r) => r.report_level === 'company') },
+  ];
+  const visible = visibleScope === 'company' ? rows : rows.filter((r) => r.report);
+  const isFinal = (r: ForumReportRow | undefined) => r?.status === 'submitted' || r?.status === 'closed';
+  return {
+    submitted: {
+      platoons: `${visible.filter((r) => r.kind === 'platoon' && isFinal(r.report)).length}/${visible.filter((r) => r.kind === 'platoon').length}`,
+      staff: `${visible.filter((r) => r.kind === 'staff' && isFinal(r.report)).length}/${visible.filter((r) => r.kind === 'staff').length}`,
+    },
+    slots: visible.map(({ slot, report }) => {
+      const content = report?.content ?? {};
+      return {
+        slot,
+        status: report ? reportStatusLabels[report.status] ?? 'לא ידוע' : 'לא הוגש דוח',
+        present: plainCount(content, 'present_count'),
+        total: plainCount(content, 'total_count'),
+        topics_with_text: censoredTopics.filter(([key]) => countString(content, key)).map(([, label]) => label),
+      };
+    }),
+    // A report that matches no platoon must not read as "nobody submitted".
+    unmatched_platoon_reports: unidentified.length,
+    note: 'תקציר מצונזר: בלי שמות, רפואה, מזהים או טקסט מהדוחות.',
+  };
+}
+
 /** The structured text fields a report carries, in display order, with Hebrew labels. */
 export const reportFieldLabels: Array<[string, string]> = [
   ['present_count', 'נוכחים'],
